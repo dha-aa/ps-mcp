@@ -17,7 +17,8 @@ npm run typecheck
   send `cancel`, warns when the plugin build differs from `plugin/js/build.json`) · `src/sandbox.ts` ·
   `src/images.ts` (path or base64 -> file + size) · `src/palette.ts` (k-means) · `src/docs.ts` (UXP docs cache/search) ·
   `src/guide.ts` (what `guide` serves: `TOOL_MAP`, recipes, `signature()` from the schemas, `DESIGN_RULES`) ·
-  `src/suggest.ts` ("did you mean").
+  `src/suggest.ts` ("did you mean") · `src/review.ts` (the rules `review` checks, on layer data + a thumbnail) ·
+  `src/changes.ts` (boxes changed since the last preview).
 - `src/tools/registry.ts` `ToolRegistry.bridged` / `.tool` (annotations, compact JSON, 25k cap, error format,
   `WithImages`). Tools by group in `src/tools/`: `document`, `actions`, `edit` (text, select, colours, export, record),
   `layers` (set_layer, layer_ops, canvas, comps, history), `looks` (filters, fills, adjustments, styles), `retouch` (mask, paint, add_shape), `docs`; shared
@@ -31,7 +32,7 @@ npm run typecheck
   loads (`js/` is generated and gitignored).
 - `src/slim.ts`: the advertised tool list is slimmed (zod still validates in full) and SDK validation errors become
   BAD_ARGS; it wraps the SDK's tools/list and tools/call handlers (`adaptToolHandlers`).
-- Tests: `test/tools-document.test.ts`, `tools-edit.test.ts`, `tools-layers-looks.test.ts`, `tools-retouch.test.ts` (commands in a vm via
+- Tests: `test/tools-document.test.ts`, `tools-edit.test.ts`, `tools-layers-looks.test.ts`, `tools-retouch.test.ts`, `review.test.ts` (commands in a vm via
   `test/plugin-harness.ts`), `e2e.test.ts` (built server over stdio + real plugin over WebSocket), `docs.test.ts`,
   `batch.test.ts`, `guide.test.ts`, `slim.test.ts`, `registry.test.ts`, `static.test.ts`. Real Photoshop: `npm run live` (`test/live.ts`, every tool,
   with read-backs) and `scripts/call.ts` (ad-hoc steps). `npm run check-api` checks `env.d.ts` against the docs.
@@ -43,7 +44,8 @@ npm run typecheck
 - Watch the token cost: `npm test` prints the size of tools/list. Share schemas (`src/tools/schemas.ts`), keep
   descriptions short, never repeat in a description what the schema says.
 - Every batchPlay goes through `play(descriptors, what)`; every Photoshop change goes through `modal(name, doc, fn)` (executeAsModal + one history step, rolled back on
-  error). Reads stay outside it.
+  error). Reads stay outside it. To look at something that needs a change first: `dryRun`
+  (rolled back, selection restored).
 - Photoshop enums are always `ps.constants.X` values (`constant(group, name)`), never strings.
 - Plugin errors are `fail(code, message, hint)`; `toErr` maps Photoshop's errors (`number 9` -> `BUSY`).
 - Path arguments are checked on the server (`assertAllowed`) before they reach the plugin.

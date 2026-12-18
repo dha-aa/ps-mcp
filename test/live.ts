@@ -361,6 +361,40 @@ await step("add_shape, align, corners, Blend If, skew, smart objects, smart filt
   }
   await must("canvas", { op: "close", document_id: d, discard: true });
 });
+await step("review finds planted problems and changes nothing; changed, tiled and comps previews", async () => {
+  const d = (await must("create_document", { width: 1000, height: 1250, name: "mcp-live review" })).document.id;
+  await must("add_fill", { document_id: d, type: "solid", color: [0.05, 0.06, 0.15], name: "BG" });
+  const title = (await must("set_text", { document_id: d, text: "Clean title", size: 120, color: [1, 1, 1], x: 500, y: 300, name: "Title" })).layer.id;
+  const btn = (await must("add_shape", { document_id: d, type: "rect", bounds: [350, 980, 650, 1080], radius: 50, color: [1, 0.85, 0.2], name: "Button" })).layer.id;
+  await must("set_text", { document_id: d, text: "Book now", size: 44, color: [0.1, 0.1, 0.1], x: 500, y: 1030, name: "Label" });
+  const clean = await must("review", { document_id: d });
+  ok(clean.issues.length === 0, "false alarms: " + JSON.stringify(clean.issues));
+  const body = (await must("set_text", { document_id: d, text: "Far too many words for this little box, so most of them are never seen by anyone at all", size: 50, color: [1, 1, 1], box: [200, 500, 600, 600], name: "Body" }));
+  await must("set_text", { document_id: d, text: "dim", size: 60, color: [0.1, 0.1, 0.2], x: 500, y: 750, name: "Dim" });
+  const total = (await must("history", { document_id: d, op: "list" })).total;
+  const bad = (await must("review", { document_id: d })).issues as string[];
+  ok(bad.some((x) => /Body.*cut off/.test(x)) && bad.some((x) => /Dim.*low contrast/.test(x)) && bad.length === 2, JSON.stringify(bad));
+  const after = await must("set_text", { document_id: d, layer_id: body.layer.id, name: "Body" });
+  ok(near(after.bounds, body.bounds), `review changed the text box ${body.bounds} -> ${after.bounds}`);
+  ok((await must("history", { document_id: d, op: "list" })).total === total + 1, "review left a history step");
+
+  ok(!(await call("preview", { document_id: d })).isError, "preview");
+  await must("set_layer", { document_id: d, layer_id: btn, x: 500, y: 1100 });
+  const ch = (await call("preview", { document_id: d, changed: true })).json;
+  ok(near(ch.bounds, [320, 1020, 680, 1180]), "changed area " + JSON.stringify(ch));
+  const two = (await call("preview", { document_id: d, bounds: [[350, 1050, 650, 1150], [200, 200, 800, 400]] })).json;
+  ok(two.views.length === 2 && two.width <= 768 && two.height <= 768, "tiles " + JSON.stringify(two));
+
+  await must("comps", { document_id: d, op: "save", name: "With" });
+  await must("set_layer", { document_id: d, layer_id: title, visible: false });
+  await must("comps", { document_id: d, op: "save", name: "Without" });
+  const sheet = await call("preview", { document_id: d, comps: true });
+  ok(sheet.json.views?.join() === "With,Without", "comps " + JSON.stringify(sheet.json));
+  writeFileSync(join(dir, "comps.jpg"), Buffer.from(sheet.content.find((c) => c.type === "image").data, "base64"));
+  const now = (await must("get_document", { document_id: d })).document.layers.find((l: Json) => l.id === title);
+  ok(now.visible === false, "the comps preview left another version showing");
+  await must("canvas", { op: "close", document_id: d, discard: true });
+});
 await step("batch: the guide's recipes build a poster in one call; a failed step resumes with only the fix", async () => {
   const steps = [
     { tool: "create_document", as: "doc", args: { width: 1080, height: 1350, name: "mcp-live batch" } },

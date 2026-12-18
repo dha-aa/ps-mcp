@@ -166,6 +166,104 @@ function shrinkPixels(src: Uint8Array, sw: number, sh: number, n: number, w: num
   return out;
 }
 
+interface Pixels {
+  data: Uint8Array;
+  width: number;
+  height: number;
+}
+
+/** The composite (or a region of it) as RGB, fitted into cw x ch, never enlarged. */
+async function readPixels(doc: PsDocument, region: number[] | null, cw: number, ch: number): Promise<Pixels> {
+  const b = region ?? [0, 0, doc.width, doc.height];
+  const w = b[2] - b[0];
+  const h = b[3] - b[1];
+  const k = Math.min(1, cw / w, ch / h);
+  const opts: Record<string, unknown> = { documentID: doc.id, componentSize: 8, applyAlpha: true, colorSpace: "RGB" };
+  // See commands.preview: sourceBounds and targetSize can't be combined.
+  if (region) opts.sourceBounds = { left: b[0], top: b[1], right: b[2], bottom: b[3] };
+  else if (k < 1) opts.targetSize = { width: Math.max(1, Math.round(w * k)) };
+  const { imageData: im } = await ps.imaging.getPixels(opts);
+  try {
+    const n = im.components;
+    let data = await im.getData({ chunky: true });
+    let { width, height } = im;
+    if (region && k < 1) {
+      width = Math.max(1, Math.round(im.width * k));
+      height = Math.max(1, Math.round(im.height * k));
+      data = shrinkPixels(data, im.width, im.height, n, width, height);
+    }
+    if (n === 3) return { data, width, height };
+    const rgb = new Uint8Array(width * height * 3);
+    for (let i = 0; i < width * height; i++) for (let c = 0; c < 3; c++) rgb[i * 3 + c] = data[i * n + Math.min(c, n - 1)];
+    return { data: rgb, width, height };
+  } finally {
+    im.dispose();
+  }
+}
+
+const TILE_GAP = 8;
+
+/** Several views in one image, left to right then top to bottom: one image costs less than several. */
+commands.preview_tiles = async (a) => {
+  const doc = findDoc(a.document_id);
+  const comps = Array.from(doc.layerComps);
+  let views: Array<{ label: string; region: number[] | null; comp: PsLayerComp | null }>;
+  if (a.comps) {
+    if (!comps.length) fail("NOT_FOUND", "The document has no layer comps.", "comps save makes one.");
+    views = comps.slice(0, 9).map((comp) => ({ label: comp.name, region: null, comp }));
+  } else {
+    views = (a.regions as number[][]).map((z) => {
+      const r = [Math.max(0, z[0]), Math.max(0, z[1]), Math.min(doc.width, z[2]), Math.min(doc.height, z[3])].map(Math.round);
+      if (r[2] <= r[0] || r[3] <= r[1]) fail("BAD_ARGS", `Region [${z}] shows nothing: the canvas is ${doc.width}x${doc.height}.`);
+      return { label: `[${r}]`, region: r, comp: null };
+    });
+  }
+  const size = (v: { region: number[] | null }) => (v.region ? [v.region[2] - v.region[0], v.region[3] - v.region[1]] : [doc.width, doc.height]);
+  const mw = Math.max(...views.map((v) => size(v)[0]));
+  const mh = Math.max(...views.map((v) => size(v)[1]));
+  // The grid that shows the views largest inside max_edge x max_edge.
+  const fit = (c: number) => {
+    const rows = Math.ceil(views.length / c);
+    return Math.min(1, (a.max_edge - TILE_GAP * (c - 1)) / (c * mw), (a.max_edge - TILE_GAP * (rows - 1)) / (rows * mh));
+  };
+  let cols = 1;
+  for (let c = 2; c <= views.length; c++) if (fit(c) > fit(cols) + 1e-9) cols = c;
+  const k = fit(cols);
+  const cw = Math.max(1, Math.floor(mw * k));
+  const ch = Math.max(1, Math.floor(mh * k));
+
+  const tiles: Pixels[] = [];
+  const read = async () => {
+    for (const v of views) {
+      if (v.comp) await v.comp.apply();
+      tiles.push(await readPixels(doc, v.region, cw, ch));
+    }
+  };
+  // Comps are applied one after another, then everything is put back.
+  if (a.comps) await dryRun("preview", doc, read);
+  else await modal("preview", null, read);
+
+  const width = cols * cw + TILE_GAP * (cols - 1);
+  const rows = Math.ceil(tiles.length / cols);
+  const height = rows * ch + TILE_GAP * (rows - 1);
+  const sheet = new Uint8Array(width * height * 3).fill(128);
+  tiles.forEach((t, i) => {
+    const x0 = (i % cols) * (cw + TILE_GAP);
+    const y0 = Math.floor(i / cols) * (ch + TILE_GAP);
+    const tw = Math.min(t.width, cw);
+    for (let y = 0; y < Math.min(t.height, ch); y++) sheet.set(t.data.subarray(y * t.width * 3, (y * t.width + tw) * 3), ((y0 + y) * width + x0) * 3);
+  });
+  return modal("preview", null, async () => {
+    const image = await ps.imaging.createImageDataFromBuffer(sheet, { width, height, components: 3, chunky: true, colorSpace: "RGB", colorProfile: "sRGB IEC61966-2.1" });
+    try {
+      const data = await ps.imaging.encodeImageData({ imageData: image, base64: true });
+      return { width, height, columns: cols, views: views.map((v) => v.label), data, ...(a.comps && comps.length > 9 ? { not_shown: comps.length - 9 } : {}) };
+    } finally {
+      image.dispose();
+    }
+  });
+};
+
 commands.preview = async (a) => {
   const doc = findDoc(a.document_id);
   const layer = a.layer_id !== undefined ? findLayer(doc, a.layer_id) : null;

@@ -2,7 +2,7 @@
 // The plugin is several script files (no imports) joined in order by scripts/build-plugin.ts into
 // plugin/js/main.js; test/plugin-harness.ts runs that same file in a vm with fake Photoshop modules.
 
-const PLUGIN_VERSION = "0.7.0";
+const PLUGIN_VERSION = "0.8.0";
 const SCAN_MS = 2000;
 const RETRY_MS = 10000;
 
@@ -86,6 +86,24 @@ async function modal<T>(name: string, doc: PsDocument | null, fn: (ctx: PsModalC
       } catch (e) {
         await ctx.hostControl.resumeHistory(h, false);
         throw e;
+      }
+    },
+    { commandName: "MCP: " + name, timeOut: 5000 },
+  );
+}
+
+/** Runs fn and puts the document back as it was: for looking at something that needs a change to be seen. */
+async function dryRun<T>(name: string, doc: PsDocument, fn: () => Promise<T>): Promise<T> {
+  return ps.core.executeAsModal(
+    async (ctx) => {
+      activate(doc);
+      const selected = doc.activeLayers;
+      const h = await ctx.hostControl.suspendHistory({ documentID: doc.id, name: "MCP " + name });
+      try {
+        return await fn();
+      } finally {
+        await ctx.hostControl.resumeHistory(h, false);
+        doc.activeLayers = selected;
       }
     },
     { commandName: "MCP: " + name, timeOut: 5000 },

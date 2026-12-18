@@ -13,7 +13,8 @@ export const TOOL_MAP: Array<[area: string, rows: Array<[tool: string, use: stri
     ["guide", "this map, signatures (tools) and recipes (topics)"],
     ["batch", "several steps in one call: the normal way to build"],
     ["get_document", "open documents and the active one's layers (ids, kinds, bounds)"],
-    ["preview", "see the document, one layer, or zoom in on a region"],
+    ["review", "find cut-off, tiny, low-contrast, overlapping or misaligned things without an image: run it first"],
+    ["preview", "see the document, what changed, a zoom, or several views tiled"],
   ]],
   ["Documents", [
     ["create_document", "new document"],
@@ -56,12 +57,13 @@ export const DESIGN_RULES = `Work like a senior designer. S = the canvas's short
 - Depth: backgrounds with a gradient, vignette or light, not flat unless asked; soft shadows (low opacity, large size), never hard boxes; one accent colour, sparingly.
 - Text over a photo needs contrast: a gradient fill between photo and text, not a box.
 - Stay editable: adjustments, masks, clips and styles rather than merged pixels; name layers.
-- Before finishing: preview, and fix overlaps, clipped text, weak contrast and uneven margins.`;
+- Before finishing: review and fix what it finds, then one preview to judge the look.`;
 
 const HOWTO = {
-  build: `1. One batch: document, background, images, text, styles, then a preview. Name steps with as, use "$name.id":
-  batch {"steps":[{"tool":"create_document","args":{"width":1080,"height":1350,"name":"Poster"}},{"tool":"add_fill","as":"bg","args":{"type":"gradient","colors":[{"color":[0.05,0.07,0.16]},{"color":[0.16,0.1,0.35]}],"angle":60,"name":"BG"}},{"tool":"set_text","as":"title","args":{"text":"Night Market","size":150,"color":[1,1,1],"x":540,"y":520,"name":"Title"}},{"tool":"set_style","args":{"layer_id":"$title.id","drop_shadow":{"opacity":35,"size":40,"distance":10}}},{"tool":"preview"}]}
-2. Fix what the preview shows in one more batch, ending with a preview.
+  build: `1. One batch: document, background, images, text, styles, then review and a preview. Name steps with as, use "$name.id":
+  batch {"steps":[{"tool":"create_document","args":{"width":1080,"height":1350,"name":"Poster"}},{"tool":"add_fill","as":"bg","args":{"type":"gradient","colors":[{"color":[0.05,0.07,0.16]},{"color":[0.16,0.1,0.35]}],"angle":60,"name":"BG"}},{"tool":"set_text","as":"title","args":{"text":"Night Market","size":150,"color":[1,1,1],"x":540,"y":520,"name":"Title"}},{"tool":"set_style","args":{"layer_id":"$title.id","drop_shadow":{"opacity":35,"size":40,"distance":10}}},{"tool":"review"},{"tool":"preview"}]}
+2. Fix in one more batch, ending with review and only the changed area (a fraction of the tokens):
+  preview {"changed":true}
 3. Export only when asked:
   export {"path":"/absolute/path/poster.png"}
 - Shared arguments once, in defaults:
@@ -73,10 +75,12 @@ const HOWTO = {
   set_text {"text":"Street food, vinyl and late trains. Every Friday until the last plate is gone.","size":40,"color":[1,1,1],"box":[140,900,940,1080],"align":"center"}
 - Curved text for badges:
   set_text {"text":"EST. 2026","size":60,"warp":{"style":"arc","bend":35}}
-- Check small type with a zoom, not a bigger image:
-  preview {"bounds":[140,900,940,1080]}
+- Check small type with a zoom, not a bigger image; several zooms in one:
+  preview {"bounds":[[140,900,940,1080],[390,1180,690,1270]]}
 - Versions: change layers, save each as a comp, then export them all:
   batch {"steps":[{"tool":"comps","args":{"op":"save","name":"Dark"}},{"tool":"set_layer","args":{"layer_id":3,"visible":false}},{"tool":"comps","args":{"op":"save","name":"Light"}},{"tool":"comps","args":{"op":"apply","name":"Dark"}},{"tool":"export","args":{"path":"/absolute/path/dark.png"}},{"tool":"comps","args":{"op":"apply","name":"Light"}},{"tool":"export","args":{"path":"/absolute/path/light.png"}}]}
+- Compare the saved versions side by side, in one image:
+  preview {"comps":true}
 - New layers go above the last one made or changed; pass above to place one elsewhere.
 - Undo a whole batch: history undo with steps = the steps that changed something.`,
   photo: `- Remove the background / cut out the subject (a mask, the pixels stay; unlock a locked layer first):

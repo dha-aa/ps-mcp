@@ -3,6 +3,7 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import type * as z from "zod/v4";
 import type { Bridge } from "../bridge.ts";
+import { Changes } from "../changes.ts";
 import { CHARACTER_LIMIT } from "../config.ts";
 import { PsToolError, toErrorBody, type ToolErrorBody } from "../errors.ts";
 
@@ -112,6 +113,8 @@ export function okResult(out: unknown, hint: string, readOnly: boolean): Result 
 
 export class ToolRegistry {
   readonly names: string[] = [];
+  /** Where the document changed since the last preview. */
+  readonly changes = new Changes();
   /** Every tool's schema and handler: batch runs them, the guide prints their signatures. */
   readonly specs = new Map<string, { schema: z.ZodObject; description: string; run: Run }>();
   private readonly server: McpServer;
@@ -125,7 +128,12 @@ export class ToolRegistry {
   /** A tool with server-side logic. */
   tool<S extends z.ZodObject>(name: string, meta: ToolMeta, schema: S, run: (args: z.infer<S>, signal: AbortSignal, progress: Progress) => Promise<unknown>): void {
     this.names.push(name);
-    this.specs.set(name, { schema, description: meta.description, run: run as Run });
+    const tracked: Run = async (args, signal, progress) => {
+      const out = await run(args, signal, progress ?? (async () => {}));
+      if (meta.readOnly !== true && name !== "batch") this.changes.record(name, args, out); // a batch's steps record themselves
+      return out;
+    };
+    this.specs.set(name, { schema, description: meta.description, run: tracked });
     const readOnly = meta.readOnly === true;
     this.server.registerTool(
       name,
@@ -143,7 +151,7 @@ export class ToolRegistry {
       },
       (async (args: z.infer<S>, ctx: RequestContext) => {
         try {
-          return this.warn(okResult(await run(args, ctx.mcpReq.signal, progressFor(ctx)), meta.tooLargeHint ?? "Ask for less (filters or a smaller scope).", readOnly));
+          return this.warn(okResult(await tracked(args, ctx.mcpReq.signal, progressFor(ctx)), meta.tooLargeHint ?? "Ask for less (filters or a smaller scope).", readOnly));
         } catch (e) {
           return this.warn(errorResult(e));
         }

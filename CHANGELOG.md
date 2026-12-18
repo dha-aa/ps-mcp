@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.8.0
+
+Checking the work for fewer tokens. The plugin changed: reload it.
+
+- `review`: finds text that is cut off, off the canvas, near the edge, small, low in contrast, covered or overlapping,
+  uneven gaps and near-miss alignment, without an image.
+- `preview`: 512 px by default (was 768, so less than half the tokens); `changed: true` shows only what changed since the
+  last one; several `bounds`, or `comps: true` for every saved version, come tiled in one image.
+
 ## 0.7.0
 
 A designer's daily work: masks, retouching, shapes, layout, mockups, grading. The plugin changed: reload it.

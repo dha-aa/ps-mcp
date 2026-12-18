@@ -12,7 +12,7 @@ writes `~/.photoshop-mcp/bridges/<pid>.json` (port + token, mode 0600). The plug
 connects to every server it finds, so several Claude sessions can share one Photoshop. Commands run one at a time,
 because Photoshop has one modal state. Every change runs in `executeAsModal` as one history step (one undo).
 
-Status: **0.7.0.** Needs Photoshop 26.9+ (tested on 28.1). Tested against a fake Photoshop (`npm test`) that models
+Status: **0.8.0.** Needs Photoshop 26.9+ (tested on 28.1). Tested against a fake Photoshop (`npm test`) that models
 every quirk found live, and against real Photoshop with `npm run live`. Changes: `CHANGELOG.md`.
 
 ## Setup
@@ -51,7 +51,8 @@ After changing `plugin-src/`, run `npm run build` and press **Reload** in UXP De
 | | `create_document` | New RGB document (width, height, resolution, white / black / transparent). |
 | | `open_image` | Open an image file (or base64 data) as its own document. |
 | | `place_image` | Place an image as a smart-object layer: `fit` contain / cover / stretch / none, centre `x,y`, `name`, `opacity`, `locked`. |
-| | `preview` | JPEG of the document or one layer, shrunk to `max_edge` (default 768) or zoomed in on `bounds`, to compare with a reference. |
+| | `review` | Finds cut-off, small, low-contrast, overlapping, off-canvas and misaligned things without an image (a few dozen tokens). |
+| | `preview` | JPEG of the document or one layer, shrunk to `max_edge` (default 512); only what `changed`, a zoom on `bounds`, or several zooms / all `comps` tiled in one image, to compare with a reference. |
 | | `export` | Save as PNG / JPEG / PSD / GIF (sandboxed path, no overwrite unless asked, waits for the file). |
 | Text | `set_text` | Create or edit text: font, size, colour, alignment, tracking, leading, caps, centre; wrapping text boxes (`box`) and curved text (`warp`). Reports a substituted font and text that does not fit. |
 | | `find_fonts` | Installed fonts and their PostScript names. |

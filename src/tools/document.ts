@@ -3,9 +3,11 @@ import * as z from "zod/v4";
 import { ALLOWED_DIRS, TEMP_DIR } from "../config.ts";
 import { PsToolError } from "../errors.ts";
 import { imageFromData, imageFromPath, type ImageFile } from "../images.ts";
+import { review, type ReviewInput } from "../review.ts";
 import { WithImages, type ToolRegistry } from "./registry.ts";
 
 const docId = z.number().int().describe("Document id from get_document (default: the active document)");
+const region = z.tuple([z.number(), z.number(), z.number(), z.number()]);
 const imagePath = z.string().min(1).describe("Absolute path of an image file");
 const imageData = z.string().min(1).describe("Base64 image bytes or a data: URL, when there is no file on disk");
 
@@ -99,20 +101,52 @@ export function registerDocumentTools(r: ToolRegistry): void {
     {
       title: "Preview",
       description:
-        "A JPEG of a document as composited (or of one layer alone), to check the work or compare it with a reference. Costs about width x height / 750 tokens: keep the default, and zoom with bounds to check small text or edges.",
+        "A picture of a document as composited (or one layer alone). Costs about width x height / 750 tokens, so run review first (no image) and look at less: changed shows only the area changed since the last preview, bounds zooms in on small text or edges, several bounds or comps (every saved version) come tiled in one image.",
       readOnly: true,
       idempotent: true,
     },
     z.strictObject({
       document_id: docId.optional(),
       layer_id: z.number().int().optional().describe("Show only this layer"),
-      bounds: z.tuple([z.number(), z.number(), z.number(), z.number()]).optional().describe("[left, top, right, bottom] px: zoom in on this region"),
-      max_edge: z.number().int().min(64).max(2048).default(768).describe("Longest side of the image in px"),
+      bounds: z.union([region, z.array(region).min(1).max(9)]).optional().describe("[left, top, right, bottom] px, or up to 9 of them"),
+      changed: z.boolean().optional(),
+      comps: z.boolean().optional(),
+      max_edge: z.number().int().min(64).max(2048).optional().describe("Longest side of the image in px (default 512, tiled 768)"),
     }),
     async (a, signal) => {
-      const r2 = (await r.call("preview", a, signal)) as { data: string; width: number; height: number; [k: string]: unknown };
-      const { data, ...info } = r2;
-      return new WithImages(info, [{ data, mimeType: "image/jpeg" }]);
+      const { document_id, layer_id, changed, comps, max_edge } = a;
+      if ([a.bounds, changed, comps].filter(Boolean).length > 1) throw new PsToolError("BAD_ARGS", "Pass only one of bounds, changed and comps.");
+      const tiles = Array.isArray(a.bounds?.[0]) ? (a.bounds as number[][]) : undefined;
+      let bounds = tiles?.length === 1 ? tiles[0] : (a.bounds as number[] | undefined);
+      if (layer_id !== undefined && (comps || (tiles && tiles.length > 1))) throw new PsToolError("BAD_ARGS", "layer_id shows one layer: it can't be combined with comps or several bounds.");
+      let note: string | undefined;
+      if (changed) {
+        bounds = r.changes.area(document_id) ?? undefined;
+        if (!bounds) note = "No recorded change since the last preview: this is the whole document.";
+      }
+      const tiled = comps || (tiles && tiles.length > 1);
+      const { data, ...info } = (await (tiled
+        ? r.call("preview_tiles", { document_id, regions: tiles, comps, max_edge: max_edge ?? 768 }, signal)
+        : r.call("preview", { document_id, layer_id, bounds, max_edge: max_edge ?? 512 }, signal))) as { data: string; [k: string]: unknown };
+      if (!layer_id && (changed || !a.bounds)) r.changes.clear(); // a zoom elsewhere doesn't show what changed
+      return new WithImages(note ? { ...info, note } : info, [{ data, mimeType: "image/jpeg" }]);
+    },
+  );
+
+  r.tool(
+    "review",
+    {
+      title: "Review",
+      description:
+        "Checks the visible design without an image (a few dozen tokens): text cut off, off the canvas, too close to the edge, too small, low in contrast, covered or overlapping; uneven gaps, near-miss alignment, too many fonts. Run it after building and fix what matters. It can't judge taste: finish with one preview.",
+      readOnly: true,
+      idempotent: true,
+    },
+    z.strictObject({ document_id: docId.optional() }),
+    async (a, signal) => {
+      const got = (await r.call("review_layers", a, signal)) as ReviewInput;
+      const px = (await r.call("thumbnail_pixels", { document_id: a.document_id, size: 512 }, signal)) as { data: string; width: number; height: number; components: number };
+      return review({ ...got, thumb: { ...px, data: new Uint8Array(Buffer.from(px.data, "base64")) } });
     },
   );
 }

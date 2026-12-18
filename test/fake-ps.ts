@@ -605,6 +605,7 @@ export function fakePhotoshop() {
         }
         state.inModal = true;
         state.calls.push("modal " + o.commandName);
+        let before: Array<{ l: FakeLayer; visible: boolean; box: Box }> = [];
         let suspended: { documentID: number; name: string } | null = null;
         const ctx = {
           isCancelled: false,
@@ -612,12 +613,14 @@ export function fakePhotoshop() {
             async suspendHistory(h: { documentID: number; name: string }) {
               state.history.push(`suspend ${h.documentID} ${h.name}`);
               suspended = h;
+              before = state.docs.filter((x) => x.id === h.documentID).flatMap((x) => x.layers.map((l) => ({ l, visible: l.visible, box: { ...l.box } })));
               return 7;
             },
             async resumeHistory(id: number, commit?: boolean) {
               state.history.push(`resume ${id} ${commit === false ? "rollback" : "commit"}`);
               const doc = suspended && state.docs.find((x) => x.id === suspended!.documentID);
               if (doc && commit !== false) doc.commitState(suspended!.name);
+              if (commit === false) for (const b of before) { b.l.visible = b.visible; b.l.box = b.box; }
               suspended = null;
             },
           },
@@ -812,11 +815,13 @@ export function fakePhotoshop() {
             out.push({ textKey: state.docs.flatMap((x) => x.layers).find((x) => x.id === d._target[1]._id)!.textKey() });
           } else if (d._obj === "get") {
             const id = d._target[0]._id;
-            const L = state.docs.flatMap((x) => x.layers).find((x) => x.id === id);
+            const deep = (ls: FakeLayer[]): FakeLayer[] => ls.flatMap((x) => [x, ...deep(x.layers ?? [])]);
+            const L = deep(state.docs.flatMap((x) => x.layers)).find((x) => x.id === id);
             if (!L) throw new Error("no such layer");
             const b = L.box;
             const got: Record<string, unknown> = L.kind === "smartObject" ? { smartObjectMore: { transform: [b.l, b.t, b.l + b.w, b.t, b.l + b.w, b.t + b.h, b.l, b.t + b.h] } } : {};
             if (L.effects) got.layerEffects = L.effects;
+            if (state.docs.some((x) => !!x.masks[L.id])) got.hasUserMask = true;
             out.push(got);
           } else {
             if (d._obj === "fail") {
