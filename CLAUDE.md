@@ -94,6 +94,8 @@ npm run typecheck
 - Blend If's last value is written as `desaturate` (the string for its code), and it can't be read back.
 - `layer.translate` does nothing, silently, on a shape layer that isn't selected: `selectLayer` first. In a descriptor's
   `grayscale` colour `gray` is ink: 0 is white, 100 black.
+- With no layer selected, setting `layerEffects` fails ("Set is not currently available") even with an explicit target.
+- `app.open` on a file that is already open returns the same document with its edits, not a fresh copy.
 - Selection bounds are clipped to the canvas.
 - `layer.allLocked` only takes effect on the SELECTED layer (otherwise silently nothing); a locked layer silently
   ignores opacity and is not rasterized; a filter on a smart object becomes a smart filter without an error.

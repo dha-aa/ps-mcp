@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.8.1
+
+The plugin changed: reload it.
+
+- `set_style` selects its layer first: with no layer selected Photoshop refuses any effect change ("Set is not
+  currently available").
+- `open_image` refuses a file that is already open with unsaved edits (Photoshop returns that same document, so layers
+  piled up on the old ones); `reuse: true` goes on in it. An unedited open file comes back with `already_open`.
+
 ## 0.8.0
 
 Checking the work for fewer tokens. The plugin changed: reload it.

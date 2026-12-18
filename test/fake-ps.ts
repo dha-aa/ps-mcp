@@ -592,6 +592,9 @@ export function fakePhotoshop() {
       async open(entry: { nativePath: string }) {
         needModal("open");
         if (/unreadable/.test(entry.nativePath)) return undefined; // live: a file Photoshop can't read opens nothing
+        // Live (PS 28.1): a file that is already open is not opened again: its document comes back, edits and all.
+        const open = state.docs.find((x) => x.path === entry.nativePath);
+        if (open) return (state.active = open);
         const s = sizeOf(entry.nativePath);
         return addDoc({ title: entry.nativePath.split("/").pop()!, width: s.width, height: s.height, path: entry.nativePath });
       },
@@ -731,6 +734,8 @@ export function fakePhotoshop() {
             out.push({});
           } else if (d._obj === "set" && d._target && d._target[0]._property === "layerEffects") {
             needModal("set layerEffects");
+            // Live (PS 28.1): with no layer selected at all the command is unavailable, whatever layer it targets.
+            if (!state.active!.activeLayers.length) throw new Error('The command "Set" is not currently available.');
             const L = state.docs.flatMap((x) => x.layers).find((x) => x.id === d._target[1]._id);
             if (!L) throw new Error("no such layer");
             L.effects = JSON.parse(JSON.stringify(d.to));

@@ -361,6 +361,26 @@ await step("add_shape, align, corners, Blend If, skew, smart objects, smart filt
   }
   await must("canvas", { op: "close", document_id: d, discard: true });
 });
+await step("set_style with no layer selected; open_image refuses a file open with edits", async () => {
+  const d = (await must("create_document", { width: 200, height: 200, name: "mcp-live fixes" })).document.id;
+  const l = (await must("add_shape", { document_id: d, type: "rect", bounds: [50, 50, 150, 150], color: [1, 0, 0] })).layer.id;
+  await must("set_style", { document_id: d, layer_id: l, drop_shadow: { size: 10 } });
+  await must("batch_play", { document_id: d, descriptors: [{ _obj: "selectNoLayers", _target: [{ _ref: "layer", _enum: "ordinal", _value: "targetEnum" }] }] });
+  ok((await must("set_style", { document_id: d, layer_id: l, drop_shadow: false })).effects.length === 0, "effect still on");
+  await must("canvas", { op: "close", document_id: d, discard: true });
+  const path = writePng(join(dir, "twice.png"), 120, 90);
+  const a = await must("open_image", { path });
+  ok(!a.already_open, "fresh file marked as already open");
+  ok((await must("open_image", { path })).already_open === true, "unedited: not marked");
+  await must("layer_ops", { document_id: a.document.id, op: "new_layer" });
+  const no = (await call("open_image", { path })).json;
+  ok(no.error?.code === "EXISTS" && no.error.hint.includes(String(a.document.id)), JSON.stringify(no));
+  ok((await must("open_image", { path, reuse: true })).document.id === a.document.id, "reuse");
+  await must("canvas", { op: "close", document_id: a.document.id, discard: true });
+  const b = await must("open_image", { path });
+  ok(!b.already_open && (await names(b.document.id)).length === 1, "not a fresh copy");
+  await must("canvas", { op: "close", document_id: b.document.id });
+});
 await step("review finds planted problems and changes nothing; changed, tiled and comps previews", async () => {
   const d = (await must("create_document", { width: 1000, height: 1250, name: "mcp-live review" })).document.id;
   await must("add_fill", { document_id: d, type: "solid", color: [0.05, 0.06, 0.15], name: "BG" });

@@ -60,10 +60,10 @@ export function registerDocumentTools(r: ToolRegistry): void {
       description: "Opens an image file (or base64 data) as its own document, e.g. a reference to inspect or sample. To add it to an existing document, use place_image.",
       destructive: false,
     },
-    z.strictObject({ path: imagePath.optional(), data: imageData.optional() }),
+    z.strictObject({ path: imagePath.optional(), data: imageData.optional(), reuse: z.boolean().optional().describe("Go on in the document if the file is already open with edits") }),
     async (a) => {
       const img = await oneImage(a);
-      return { path: img.path };
+      return { path: img.path, reuse: a.reuse };
     },
   );
 

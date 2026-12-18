@@ -223,7 +223,8 @@ commands.set_style = async (a) => {
   const layer = findLayer(doc, a.layer_id);
   if (layer.isBackgroundLayer) fail("BAD_ARGS", "The Background layer can't have layer styles.", "Duplicate it first (layer_ops duplicate).");
   return modal("set_style", doc, async () => {
-    activate(doc);
+    // With no layer selected Photoshop refuses layerEffects ("Set is not currently available"), whatever the target.
+    selectLayer(doc, layer);
     const got = await play([{ _obj: "get", _target: [{ _ref: "layer", _id: layer.id }] }], "looks");
     const fx: Record<string, any> = { _obj: "layerEffects", scale: pctDesc(100), ...((got[0] && got[0].layerEffects) || {}) };
     const changed: string[] = [];

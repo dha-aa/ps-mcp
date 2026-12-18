@@ -357,3 +357,12 @@ test("canvas close never loses changes unasked; save never opens a dialog", asyn
   assert.deepEqual(await canvas({ op: "close", document_id: psd.id }), { closed: { id: psd.id, title: "P" } });
   assert.deepEqual(state.docs.map((x) => x.title), ["J"]);
 });
+
+test("set_style works when no layer is selected (Photoshop refuses the change then)", async () => {
+  const { plugin, addDoc } = loadPlugin();
+  const d = addDoc({ title: "D", width: 400, height: 300 });
+  const id = (await plugin.commands.layer_ops({ op: "new_layer", name: "L" })).layer.id;
+  await plugin.commands.set_style({ layer_id: id, drop_shadow: { size: 10 } });
+  d.activeLayers = [];
+  assert.deepEqual((await plugin.commands.set_style({ layer_id: id, drop_shadow: false })).effects, []);
+});

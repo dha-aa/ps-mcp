@@ -218,3 +218,19 @@ test("preview bounds: only that region, clipped to the canvas, scaled from the r
   assert.deepEqual([...state.encoded!.slice(0, 3), ...state.encoded!.slice(299 * 3, 300 * 3)], [255, 0, 0, 0, 0, 255], "the asked region's own pixels");
   await rejects(plugin.commands.preview({ max_edge: 300, bounds: [3000, 0, 4000, 10] }), "BAD_ARGS");
 });
+
+test("open_image: a file already open with edits is refused, unless reuse; an unedited one comes back marked", async () => {
+  const { plugin, state } = loadPlugin();
+  const c = plugin.commands;
+  const first = await c.open_image({ path: small });
+  assert.equal(first.already_open, undefined);
+  const again = await c.open_image({ path: small });
+  assert.deepEqual([again.document.id, again.already_open, state.docs.length], [first.document.id, true, 1]);
+  await c.layer_ops({ op: "new_layer" });
+  state.docs[0].saved = false;
+  const e = await rejects(c.open_image({ path: small }), "EXISTS");
+  assert.match(JSON.stringify(e), new RegExp(`document_id ${first.document.id}`));
+  assert.equal((await c.open_image({ path: small, reuse: true })).already_open, true);
+  await c.canvas({ op: "close", document_id: first.document.id, discard: true });
+  assert.equal((await c.open_image({ path: small })).already_open, undefined, "closed: a fresh copy");
+});

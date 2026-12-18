@@ -24,11 +24,17 @@ commands.create_document = async (a) => {
 };
 
 commands.open_image = async (a) => {
+  // Photoshop doesn't open an open file twice: it brings back that document with its edits, and layers meant for a
+  // fresh copy would pile up on the old ones.
+  const open = docs().find((x) => x.path === a.path);
+  if (open && !open.saved && a.reuse !== true) {
+    fail("EXISTS", `This file is already open with unsaved edits (document_id ${open.id}, ${open.layers.length} layers).`, `Pass reuse: true to go on in that document, or for a fresh copy close it first: canvas op close, document_id ${open.id}, discard: true (its edits are lost).`);
+  }
   const entry = await fileEntry(a.path);
   const d = await modal("open_image", null, () => ps.app.open(entry));
   // Photoshop returns nothing for a file it can't read (seen live with a JPEG macOS opens fine).
   if (!d || typeof d.id !== "number") fail("PS_ERROR", `Photoshop could not open ${a.path}.`, UNREADABLE_HINT);
-  return { document: docBrief(d) };
+  return open ? { document: docBrief(d), already_open: true } : { document: docBrief(d) };
 };
 
 const UNREADABLE_HINT = "Photoshop can't read this file. Re-save it as PNG or a standard JPEG (macOS: sips -s format png <file> --out <new>.png) and use the copy.";
