@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.9.0
+
+Fewer previews and no outside scripts for cut-outs. The plugin changed: reload it.
+
+- New `cutout`: a person or object from a photo file or a layer, cut at full size; `box` picks one object. On a plain
+  background the background's colour is taken out of the edge. Refuses when Photoshop takes the whole picture.
+- `select` shape `object`: the thing inside `bounds`.
+- `review` also finds text mostly hidden behind a picture and cut-outs that end in a straight line; many small or
+  near-the-edge texts are one line, and tiny decoration no longer has to line up.
+- `preview` of a whole document stops at 768 px: zoom with `bounds` for detail.
+- `get_document` gives the number of open documents when there are more than three; `documents: true` lists them.
+
 ## 0.8.1
 
 The plugin changed: reload it.

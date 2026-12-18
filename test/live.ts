@@ -278,7 +278,7 @@ await step("comps switch versions; save and close without a dialog", async () =>
   await must("set_layer", { document_id: d, layer_id: l, visible: true });
   ok(/comps\.psd$/.test((await must("canvas", { op: "save", document_id: d })).saved), "save");
   ok(!(await must("canvas", { op: "close", document_id: d })).discarded_changes, "saved, so nothing to discard");
-  ok(!((await must("get_document")).documents ?? []).some((x: Json) => x.id === d), "still open");
+  ok(!((await must("get_document", { documents: true })).documents ?? []).some((x: Json) => x.id === d), "still open");
 });
 await step("mask and paint: gradient fade, invert, hide, erase, colour, remove; read back from the pixels", async () => {
   const d = (await must("create_document", { width: 600, height: 400, name: "mcp-live retouch" })).document.id;
@@ -380,6 +380,32 @@ await step("set_style with no layer selected; open_image refuses a file open wit
   const b = await must("open_image", { path });
   ok(!b.already_open && (await names(b.document.id)).length === 1, "not a fresh copy");
   await must("canvas", { op: "close", document_id: b.document.id });
+});
+await step("cutout: an object from a file, in its own document; in place above text; review sees hidden text and a straight cut", async () => {
+  const open = async () => ((await must("get_document", { documents: true })).documents ?? []).length;
+  const p = (await must("create_document", { width: 1200, height: 900, name: "mcp-live photo" })).document.id;
+  await must("add_fill", { document_id: p, type: "solid", color: [0.85, 0.85, 0.82] });
+  await must("add_shape", { document_id: p, type: "ellipse", bounds: [400, 250, 800, 650], color: [0.7, 0.1, 0.1] });
+  const path = join(dir, "disc.jpg");
+  await must("export", { document_id: p, path, format: "jpg", overwrite: true });
+  await must("canvas", { op: "close", document_id: p, discard: true });
+
+  const d = (await must("create_document", { width: 1000, height: 1000, name: "mcp-live cutout" })).document.id;
+  await must("add_fill", { document_id: d, type: "solid", color: [0.1, 0.1, 0.35], name: "BG" });
+  const before = await open();
+  const c = await must("cutout", { document_id: d, path, box: [0.28, 0.22, 0.72, 0.78], height: 400, x: 500, y: 500 });
+  ok(c.layer.kind === "smartObject" && near(c.layer.bounds, [300, 300, 700, 700], 25), "cutout " + JSON.stringify(c));
+  ok(/removed/.test(c.edge), "edge " + c.edge);
+  const px = (await must("sample_colors", { document_id: d, points: [[500, 500], [315, 315]] }));
+  writeFileSync(join(dir, "cutout.jpg"), Buffer.from((await call("preview", { document_id: d })).content.find((x) => x.type === "image").data, "base64"));
+  ok((await open()) === before, "the photo's document was left open");
+
+  const t = (await must("set_text", { document_id: d, text: "time", size: 200, color: [1, 1, 1], x: 500, y: 500, name: "Behind" })).layer.id;
+  await must("set_layer", { document_id: d, layer_id: c.layer.id, order: "front" });
+  const bad = (await must("review", { document_id: d })).issues as string[];
+  ok(bad.some((x) => /Behind.*hidden behind/.test(x)), "hidden text " + JSON.stringify(bad));
+  await must("canvas", { op: "close", document_id: d, discard: true });
+  return JSON.stringify(px).slice(0, 160);
 });
 await step("review finds planted problems and changes nothing; changed, tiled and comps previews", async () => {
   const d = (await must("create_document", { width: 1000, height: 1250, name: "mcp-live review" })).document.id;

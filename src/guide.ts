@@ -12,7 +12,7 @@ export const TOOL_MAP: Array<[area: string, rows: Array<[tool: string, use: stri
   ["Start", [
     ["guide", "this map, signatures (tools) and recipes (topics)"],
     ["batch", "several steps in one call: the normal way to build"],
-    ["get_document", "open documents and the active one's layers (ids, kinds, bounds)"],
+    ["get_document", "the active document's layers (ids, kinds, bounds); documents: true lists the open ones"],
     ["review", "find cut-off, tiny, low-contrast, overlapping or misaligned things without an image: run it first"],
     ["preview", "see the document, what changed, a zoom, or several views tiled"],
   ]],
@@ -20,6 +20,7 @@ export const TOOL_MAP: Array<[area: string, rows: Array<[tool: string, use: stri
     ["create_document", "new document"],
     ["open_image", "an image file as its own document"],
     ["place_image", "an image as a layer, fitted to the canvas"],
+    ["cutout", "a person or object cut out of a photo, as its own layer"],
     ["canvas", "crop, resize, trim, rotate, flatten, save or close the document"],
     ["comps", "versions of a design in one document (layer comps)"],
     ["export", "save PNG / JPEG / PSD / GIF"],
@@ -83,7 +84,12 @@ const HOWTO = {
   preview {"comps":true}
 - New layers go above the last one made or changed; pass above to place one elsewhere.
 - Undo a whole batch: history undo with steps = the steps that changed something.`,
-  photo: `- Remove the background / cut out the subject (a mask, the pixels stay; unlock a locked layer first):
+  photo: `- A person or object from a photo into the design: cut it out first (full size, clean hair), then turn and place it. box picks one thing:
+  cutout {"path":"/absolute/path/photo.jpg","height":1400,"x":900,"y":1500}
+  cutout {"path":"/absolute/path/can.jpg","box":[0.1,0.4,0.66,0.68],"height":600}
+- Text behind something in the photo itself: the photo's own pixels again, above the text:
+  batch {"steps":[{"tool":"set_text","as":"t","args":{"text":"time","size":900,"color":[1,1,1]}},{"tool":"cutout","args":{"layer_id":1,"above":"$t.id","name":"In front"}}]}
+- Only a mask (the pixels stay; not on a shrunk or flipped layer, where Select Subject takes everything):
   select {"shape":"subject","layer_id":12,"contract":1,"feather":1,"mask_layer_id":12}
 - Photo inside a shape or text: place it just above, then clip:
   batch {"steps":[{"tool":"place_image","as":"photo","args":{"path":"/absolute/path/photo.jpg","fit":"cover","above":7}},{"tool":"set_layer","args":{"layer_id":"$photo.id","clip":true}}]}

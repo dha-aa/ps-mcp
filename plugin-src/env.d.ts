@@ -36,7 +36,7 @@ interface PsLayer {
   move(relative: PsLayer, placement: unknown): Promise<void>;
   bringToFront(): Promise<void>;
   sendToBack(): Promise<void>;
-  duplicate(): Promise<PsLayer>;
+  duplicate(target?: PsDocument): Promise<PsLayer>;
   delete(): Promise<void>;
   merge(): Promise<PsLayer>;
   rasterize(type: unknown): Promise<void>;
@@ -111,6 +111,7 @@ interface PsTextItem {
 }
 
 interface PsSelection {
+  solid: boolean;
   bounds: PsBounds | null;
   selectRectangle(b: object, mode?: unknown, feather?: number, antiAlias?: boolean): Promise<void>;
   selectEllipse(b: object, mode?: unknown, feather?: number, antiAlias?: boolean): Promise<void>;
@@ -174,6 +175,8 @@ interface PsModule {
   };
   imaging: {
     getPixels(o: object): Promise<{ imageData: PsImageData; sourceBounds: PsBounds }>;
+    getSelection(o: object): Promise<{ imageData: PsImageData; sourceBounds: PsBounds }>;
+    putPixels(o: object): Promise<void>;
     createImageDataFromBuffer(data: Uint8Array, o: { width: number; height: number; components: number; chunky: boolean; colorSpace: string; colorProfile: string }): Promise<PsImageData>;
     encodeImageData(o: { imageData: PsImageData; base64: true }): Promise<string>;
   };

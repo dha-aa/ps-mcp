@@ -1,4 +1,7 @@
-// Documents and images: inspect, create, open, place, preview.
+// Documents and images: inspect, create, open, place, cut out, preview.
+import { randomUUID } from "node:crypto";
+import { copyFileSync, mkdirSync, rmSync } from "node:fs";
+import { basename, extname, join } from "node:path";
 import * as z from "zod/v4";
 import { ALLOWED_DIRS, TEMP_DIR } from "../config.ts";
 import { PsToolError } from "../errors.ts";
@@ -7,6 +10,7 @@ import { review, type ReviewInput } from "../review.ts";
 import { WithImages, type ToolRegistry } from "./registry.ts";
 
 const docId = z.number().int().describe("Document id from get_document (default: the active document)");
+const WHOLE_MAX = 768;
 const region = z.tuple([z.number(), z.number(), z.number(), z.number()]);
 const imagePath = z.string().min(1).describe("Absolute path of an image file");
 const imageData = z.string().min(1).describe("Base64 image bytes or a data: URL, when there is no file on disk");
@@ -24,7 +28,7 @@ export function registerDocumentTools(r: ToolRegistry): void {
     {
       title: "Get document",
       description:
-        "The open documents and one document's size, resolution, mode and layer tree (top first; ids, kinds, bounds [left,top,right,bottom] px). Defaults are left out: visible, opacity 100, blend normal, unlocked.",
+        "One document's size, resolution, mode and layer tree (top first; ids, kinds, bounds [left,top,right,bottom] px). Defaults are left out: visible, opacity 100, blend normal, unlocked.",
       readOnly: true,
       idempotent: true,
       tooLargeHint: "The layer tree is too large: pass depth, parent_id or a smaller max_layers.",
@@ -33,6 +37,7 @@ export function registerDocumentTools(r: ToolRegistry): void {
       document_id: docId.optional(),
       depth: z.number().int().min(1).optional().describe("Levels of the layer tree to show (default all)"),
       parent_id: z.number().int().optional().describe("Show only this group's layers"),
+      documents: z.boolean().optional().describe("List every open document (otherwise only their number)"),
       max_layers: z.number().int().min(1).max(2000).default(300).describe("Stop listing after this many layers (the rest are counted)"),
     }),
   );
@@ -64,6 +69,42 @@ export function registerDocumentTools(r: ToolRegistry): void {
     async (a) => {
       const img = await oneImage(a);
       return { path: img.path, reuse: a.reuse };
+    },
+  );
+
+  r.tool(
+    "cutout",
+    {
+      title: "Cut out",
+      description:
+        "Cuts a person or object out of a photo as its own layer, with clean edges (hair on a plain background too). path: from an image file, at its full size, as a smart object to scale and rotate after. layer_id: from a picture in the document, in place, e.g. to put it in front of text. Without box: the main subject; box: the one thing inside it.",
+      destructive: false,
+    },
+    z.strictObject({
+      path: imagePath.optional(),
+      layer_id: z.number().int().optional(),
+      document_id: docId.optional(),
+      box: region.optional().describe("[left, top, right, bottom] around the object, a little larger: px of the picture (layer_id: of the canvas), or 0-1 fractions"),
+      height: z.number().positive().optional().describe("Size of the cut-out in px (or width)"),
+      width: z.number().positive().optional(),
+      x: z.number().optional().describe("Centre (default: canvas centre)"),
+      y: z.number().optional(),
+      name: z.string().min(1).optional(),
+      above: z.number().int().optional(),
+    }),
+    async (a, signal) => {
+      if ((a.path === undefined) === (a.layer_id === undefined)) throw new PsToolError("BAD_ARGS", "Pass exactly one of path or layer_id.");
+      if (a.layer_id !== undefined) return r.call("cutout", a, signal);
+      // A copy with its own name: Photoshop would otherwise bring back the file's open document, edits and all.
+      const img = await imageFromPath(a.path!, ALLOWED_DIRS);
+      mkdirSync(TEMP_DIR, { recursive: true });
+      const copy = join(TEMP_DIR, `cut-${randomUUID().slice(0, 8)}${extname(img.path)}`);
+      copyFileSync(img.path, copy);
+      try {
+        return await r.call("cutout", { ...a, path: copy, name: a.name ?? basename(img.path, extname(img.path)) }, signal);
+      } finally {
+        rmSync(copy, { force: true });
+      }
     },
   );
 
@@ -120,6 +161,9 @@ export function registerDocumentTools(r: ToolRegistry): void {
       let bounds = tiles?.length === 1 ? tiles[0] : (a.bounds as number[] | undefined);
       if (layer_id !== undefined && (comps || (tiles && tiles.length > 1))) throw new PsToolError("BAD_ARGS", "layer_id shows one layer: it can't be combined with comps or several bounds.");
       let note: string | undefined;
+      // A large picture of everything costs 3-4 times as much and still doesn't show edges: zooms do.
+      const whole = !a.bounds && !changed && !comps && layer_id === undefined;
+      if (whole && (max_edge ?? 0) > WHOLE_MAX) note = `Whole-document previews stop at ${WHOLE_MAX} px: zoom in with bounds for detail.`;
       if (changed) {
         bounds = r.changes.area(document_id) ?? undefined;
         if (!bounds) note = "No recorded change since the last preview: this is the whole document.";
@@ -127,7 +171,7 @@ export function registerDocumentTools(r: ToolRegistry): void {
       const tiled = comps || (tiles && tiles.length > 1);
       const { data, ...info } = (await (tiled
         ? r.call("preview_tiles", { document_id, regions: tiles, comps, max_edge: max_edge ?? 768 }, signal)
-        : r.call("preview", { document_id, layer_id, bounds, max_edge: max_edge ?? 512 }, signal))) as { data: string; [k: string]: unknown };
+        : r.call("preview", { document_id, layer_id, bounds, max_edge: whole ? Math.min(max_edge ?? 512, WHOLE_MAX) : max_edge ?? 512 }, signal))) as { data: string; [k: string]: unknown };
       if (!layer_id && (changed || !a.bounds)) r.changes.clear(); // a zoom elsewhere doesn't show what changed
       return new WithImages(note ? { ...info, note } : info, [{ data, mimeType: "image/jpeg" }]);
     },

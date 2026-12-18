@@ -17,7 +17,7 @@ import { ToolRegistry } from "./tools/registry.ts";
 
 /** Claude Code shows a model at most 4,096 characters of this (test/guide.test.ts checks the length). */
 export const SERVER_INSTRUCTIONS = `Controls a live Adobe Photoshop through its MCP panel (Plugins > Photoshop MCP).
-First call guide with topics ["map","build"] (no Photoshop needed): which tool does each job, with checked examples; guide tools: [names] gives exact arguments. Then get_document: open documents and the active one's layers (ids, kinds, bounds).
+First call guide with topics ["map","build"] (no Photoshop needed): which tool does each job, with checked examples; guide tools: [names] gives exact arguments. Then get_document: the active document's layers (ids, kinds, bounds).
 Work fast: put steps in one batch ("$title.id" uses an earlier step's result) ending with review (no image) and one preview; after an edit, preview changed: true shows only that area; make independent calls together. Results already show the outcome (ids, bounds, font used), so don't re-read to confirm.
 Units: pixels, x right and y down from the canvas's top-left; opacity 0-100; colours [r,g,b] 0-1. Layers and documents by numeric id; document_id defaults to the active document. Unknown arguments are rejected. Results leave out defaults.
 Stacking: a new layer goes above the selected layer, which is the last one made or changed (moving a layer down keeps it selected); pass above: <layer id> to place it.

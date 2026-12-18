@@ -20,7 +20,7 @@ commands.select = async (a) => {
   const doc = findDoc(a.document_id);
   const layer = a.layer_id !== undefined ? findLayer(doc, a.layer_id) : null;
   const maskLayer = a.mask_layer_id !== undefined ? findLayer(doc, a.mask_layer_id) : null;
-  if ((a.shape === "rect" || a.shape === "ellipse") && !a.bounds) fail("BAD_ARGS", `shape ${a.shape} needs bounds [left, top, right, bottom].`);
+  if ((a.shape === "rect" || a.shape === "ellipse" || a.shape === "object") && !a.bounds) fail("BAD_ARGS", `shape ${a.shape} needs bounds [left, top, right, bottom].`);
   if (a.shape === "polygon" && !(a.points && a.points.length >= 3)) fail("BAD_ARGS", "shape polygon needs at least 3 points.");
   if (a.shape === "layer" && !layer) fail("BAD_ARGS", "shape layer needs layer_id: the layer whose pixels to select.");
   if (a.shape === "color" && !a.color) fail("BAD_ARGS", "shape color needs color [r,g,b].", "sample_colors gives exact colours.");
@@ -53,6 +53,9 @@ commands.select = async (a) => {
         // Select Subject has no DOM call; it looks at the target layer unless sampling all layers.
         if (layer) doc.activeLayers = [layer];
         await play([{ _obj: "autoCutout", sampleAllLayers: !layer }], "select");
+        break;
+      case "object":
+        await selectObject(doc, a.bounds);
         break;
       case "sky":
         await play([{ _obj: "selectSky", sampleAllLayers: true }], "select");

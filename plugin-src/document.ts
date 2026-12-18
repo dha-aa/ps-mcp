@@ -10,7 +10,8 @@ commands.get_document = async (a) => {
   if ((out.document as { layers_not_shown?: number }).layers_not_shown) {
     out.hint = "Not every layer is listed: pass parent_id to list one group, depth to show fewer levels, or a larger max_layers.";
   }
-  if (all.length > 1) out.documents = all.map((x) => ({ id: x.id, title: x.title }));
+  if (all.length > 1 && (a.documents === true || all.length <= 3)) out.documents = all.map((x) => ({ id: x.id, title: x.title }));
+  else if (all.length > 1) out.open_documents = all.length; // the list was sent every time: pass documents: true
   if (ps.app.activeDocument && ps.app.activeDocument.id !== d.id) out.active_id = ps.app.activeDocument.id;
   return out;
 };

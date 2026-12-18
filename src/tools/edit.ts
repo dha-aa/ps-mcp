@@ -61,12 +61,12 @@ export function registerEditTools(r: ToolRegistry): void {
     {
       title: "Select",
       description:
-        "Makes or changes the selection: a shape, all / none / inverse, subject (Select Subject, on layer_id or all layers), sky, color (everything close to color) or layer (a layer's pixels). Then expand / contract / smooth / feather it, and with mask_layer_id turn it into that layer's mask (the selection is then dropped). Returns the selection's bounds (null: nothing selected).",
+        "Makes or changes the selection: a shape, all / none / inverse, subject (Select Subject, on layer_id or all layers), object (the thing inside bounds), sky, color (everything close to color) or layer (a layer's pixels). Then expand / contract / smooth / feather it, and with mask_layer_id turn it into that layer's mask (the selection is then dropped). Returns the selection's bounds (null: nothing selected).",
     },
     z.strictObject({
       document_id: docId.optional(),
-      shape: z.enum(["rect", "ellipse", "polygon", "all", "none", "inverse", "subject", "sky", "color", "layer"]).optional(),
-      bounds: z.tuple([z.number(), z.number(), z.number(), z.number()]).optional().describe("[left, top, right, bottom] px for rect / ellipse"),
+      shape: z.enum(["rect", "ellipse", "polygon", "all", "none", "inverse", "subject", "object", "sky", "color", "layer"]).optional(),
+      bounds: z.tuple([z.number(), z.number(), z.number(), z.number()]).optional().describe("[left, top, right, bottom] px for rect / ellipse / object"),
       points: z.array(point).optional().describe("[[x,y], ...] for polygon"),
       mode: z.enum(["replace", "add", "subtract", "intersect"]).optional(),
       layer_id: z.number().int().optional().describe("Layer for subject / layer"),

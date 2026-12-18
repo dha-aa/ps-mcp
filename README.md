@@ -12,7 +12,7 @@ writes `~/.photoshop-mcp/bridges/<pid>.json` (port + token, mode 0600). The plug
 connects to every server it finds, so several Claude sessions can share one Photoshop. Commands run one at a time,
 because Photoshop has one modal state. Every change runs in `executeAsModal` as one history step (one undo).
 
-Status: **0.8.1.** Needs Photoshop 26.9+ (tested on 28.1). Tested against a fake Photoshop (`npm test`) that models
+Status: **0.9.0.** Needs Photoshop 26.9+ (tested on 28.1). Tested against a fake Photoshop (`npm test`) that models
 every quirk found live, and against real Photoshop with `npm run live`. Changes: `CHANGELOG.md`.
 
 ## Setup
@@ -47,16 +47,17 @@ After changing `plugin-src/`, run `npm run build` and press **Reload** in UXP De
 |---|---|---|
 | Start | `guide` | Map of every tool, recipes by topic, and any tool's exact arguments in one line. Needs no Photoshop. |
 | | `batch` | Up to 50 tool calls in one, using earlier results (`"$title.id"`); checked before running, resumable after an error. |
-| Documents | `get_document` | Open documents, and one document's size, mode and layer tree (ids, kinds, bounds). Defaults left out. |
+| Documents | `get_document` | One document's size, mode and layer tree (ids, kinds, bounds); `documents` lists every open one. Defaults left out. |
 | | `create_document` | New RGB document (width, height, resolution, white / black / transparent). |
 | | `open_image` | Open an image file (or base64 data) as its own document; refuses one already open with edits unless `reuse`. |
 | | `place_image` | Place an image as a smart-object layer: `fit` contain / cover / stretch / none, centre `x,y`, `name`, `opacity`, `locked`. |
-| | `review` | Finds cut-off, small, low-contrast, overlapping, off-canvas and misaligned things without an image (a few dozen tokens). |
-| | `preview` | JPEG of the document or one layer, shrunk to `max_edge` (default 512); only what `changed`, a zoom on `bounds`, or several zooms / all `comps` tiled in one image, to compare with a reference. |
+| | `cutout` | A person or object cut out of a photo file (as a smart object) or of a layer in place: the main subject, or the thing inside `box`; takes a plain background's colour out of the edge. |
+| | `review` | Finds cut-off, hidden, straight-cut, small, low-contrast, overlapping, off-canvas and misaligned things without an image (a few dozen tokens). |
+| | `preview` | JPEG of the document or one layer, shrunk to `max_edge` (default 512, at most 768 for the whole document); only what `changed`, a zoom on `bounds`, or several zooms / all `comps` tiled in one image, to compare with a reference. |
 | | `export` | Save as PNG / JPEG / PSD / GIF (sandboxed path, no overwrite unless asked, waits for the file). |
 | Text | `set_text` | Create or edit text: font, size, colour, alignment, tracking, leading, caps, centre; wrapping text boxes (`box`) and curved text (`warp`). Reports a substituted font and text that does not fit. |
 | | `find_fonts` | Installed fonts and their PostScript names. |
-| Selection | `select` | Rect / ellipse / polygon / all / none / inverse / subject / sky / a colour / a layer's pixels; add / subtract / intersect; expand, contract, smooth, feather; make a layer mask from it. |
+| Selection | `select` | Rect / ellipse / polygon / all / none / inverse / subject / sky / a colour / a layer's pixels / the object in a box; add / subtract / intersect; expand, contract, smooth, feather; make a layer mask from it. |
 | | `mask` | Add, gradient fade, invert, density, feather, switch, apply or delete a layer's mask. |
 | | `paint` | Brush stroke or area: colour, erase, hide / reveal on the mask, remove an object. |
 | Colour | `sample_colors` | Colours at points and a palette of the main colours with their share. |

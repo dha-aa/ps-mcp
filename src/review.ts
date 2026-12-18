@@ -9,6 +9,10 @@ export interface ReviewLayer {
   opacity?: number;
   blend?: string;
   masked?: boolean;
+  /** % of a text hidden behind what is above it. */
+  covered?: number;
+  /** Sides where a cut-out ends in a straight line inside the canvas. */
+  cut_edge?: string;
   text?: { size: number; font: string; color?: number[]; recolored?: boolean; hidden?: { text_height: number; box_height: number } };
 }
 
@@ -107,6 +111,12 @@ export function review(input: ReviewInput): { issues: string[]; checked: number;
   for (const l of layers) {
     if (area(l.bounds) > 0 && overlap(l.bounds, canvas) === 0) serious.push(`${tag(l)} is entirely outside the canvas.`);
   }
+  for (const l of layers) if (l.cut_edge) serious.push(`${tag(l)} ends in a straight cut on its ${l.cut_edge}: fade it, cover it, or let it run off the canvas.`);
+  // One line for many: fifteen "is small" lines say no more than one.
+  const small: ReviewLayer[] = [];
+  const close: ReviewLayer[] = [];
+  let nearest = Infinity;
+  const many = (ls: ReviewLayer[]) => (ls.length === 1 ? `${tag(ls[0])} is` : `${ls.length} texts (${ls.slice(0, 8).map((l) => l.id).join(", ")}${ls.length > 8 ? " ..." : ""}) are`);
   for (const t of texts) {
     const b = t.bounds;
     const s = t.text!;
@@ -115,10 +125,10 @@ export function review(input: ReviewInput): { issues: string[]; checked: number;
     if (inside > 0 && inside < area(b) * 0.995) serious.push(`${tag(t)} runs off the canvas.`);
     else if (inside > 0) {
       const edge = Math.min(b[0], b[1], W - b[2], H - b[3]);
-      if (edge < S * 0.04) minor.push(`${tag(t)} is ${Math.round(edge)} px from the edge (margin: ${Math.round(S * 0.05)}).`);
+      if (edge < S * 0.04) close.push(t), (nearest = Math.min(nearest, edge));
       if (H / W >= 1.7 && (b[1] < H * 0.1 || b[3] > H * 0.8)) minor.push(`${tag(t)} is under a story's app buttons (${b[1] < H * 0.1 ? "top 10%" : "bottom 20%"}).`);
     }
-    if (s.size < S * 0.02) minor.push(`${tag(t)} is small: ${r1(s.size)} px (at least ${Math.round(S * 0.02)}).`);
+    if (s.size < S * 0.02) small.push(t);
     if (s.color && !s.recolored && (t.opacity ?? 100) > 60) {
       const c = contrastAround(input, b, s.color);
       const need = s.size >= S * 0.04 ? 3 : 4.5;
@@ -127,7 +137,9 @@ export function review(input: ReviewInput): { issues: string[]; checked: number;
     }
     const above = layers.slice(0, layers.indexOf(t));
     const cover = above.find((o) => !o.text && !o.masked && ["solidColor", "pixel", "smartObject"].includes(o.kind) && (o.opacity ?? 100) >= 90 && (o.blend ?? "normal") === "normal" && overlap(o.bounds, b) > area(b) * 0.5);
-    if (cover) serious.push(`${tag(t)} may be covered by ${tag(cover)} above it.`);
+    if (t.covered !== undefined) {
+      if (t.covered >= 45) serious.push(`${tag(t)} is ${t.covered}% hidden behind what is above it.`);
+    } else if (cover) serious.push(`${tag(t)} may be covered by ${tag(cover)} above it.`);
   }
   for (let i = 0; i < texts.length; i++) {
     for (let j = i + 1; j < texts.length; j++) {
@@ -135,11 +147,15 @@ export function review(input: ReviewInput): { issues: string[]; checked: number;
       if (overlap(a.bounds, b.bounds) > Math.min(area(a.bounds), area(b.bounds)) * 0.05) serious.push(`${tag(a)} and ${tag(b)} overlap.`);
     }
   }
+  if (small.length) minor.push(`${many(small)} small: ${r1(Math.min(...small.map((t) => t.text!.size)))} px (at least ${Math.round(S * 0.02)}).`);
+  if (close.length) minor.push(`${many(close)} ${Math.round(nearest)} px from the edge (margin: ${Math.round(S * 0.05)}).`);
   const families = [...new Set(texts.map((t) => t.text!.font.replace(/-.*/, "").replace(/(PS)?MT$/, "")))];
   if (families.length > 2) minor.push(`${families.length} font families: ${families.join(", ")}.`);
   // Backgrounds and textures bleed on purpose: only things placed inside the canvas are expected to line up.
-  const placed = layers.filter((l) => area(l.bounds) > 0 && area(l.bounds) < W * H * 0.6 && !l.masked);
-  minor.push(...unevenGaps(placed, S), ...nearMisses(placed, W, S));
+  // Confetti and other crumbs line up with nothing on purpose.
+  const placed = layers.filter((l) => area(l.bounds) > (l.text ? 0 : W * H * 0.004) && area(l.bounds) < W * H * 0.6 && !l.masked);
+  const near = nearMisses(placed, W, S);
+  minor.push(...unevenGaps(placed, S), ...near.slice(0, 3), ...(near.length > 3 ? [`${near.length - 3} more edges nearly line up.`] : []));
 
   const all = [...serious, ...minor];
   return all.length > MAX_ISSUES ? { issues: all.slice(0, MAX_ISSUES), more: all.length - MAX_ISSUES, checked: layers.length } : { issues: all, checked: layers.length };

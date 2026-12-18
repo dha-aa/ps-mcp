@@ -2,7 +2,7 @@
 // The plugin is several script files (no imports) joined in order by scripts/build-plugin.ts into
 // plugin/js/main.js; test/plugin-harness.ts runs that same file in a vm with fake Photoshop modules.
 
-const PLUGIN_VERSION = "0.8.1";
+const PLUGIN_VERSION = "0.9.0";
 const SCAN_MS = 2000;
 const RETRY_MS = 10000;
 
@@ -50,7 +50,7 @@ function findDoc(id: number | undefined): PsDocument {
     return d;
   }
   const d = docs().find((x) => x.id === id);
-  if (!d) fail("NOT_FOUND", `No open document has id ${id}.`, "get_document lists the open documents and their ids.");
+  if (!d) fail("NOT_FOUND", `No open document has id ${id}.`, "get_document documents: true lists the open documents and their ids.");
   return d;
 }
 

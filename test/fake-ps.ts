@@ -79,6 +79,8 @@ export interface FakeState {
   listeners: Map<string, Set<(e: string, d: unknown) => void>>;
   /** Pixels of the last encoded preview. */
   encoded: Uint8Array | null;
+  /** What Photoshop finds: "some" (an object), "all" (takes the whole picture), "none" (an empty box), "" (n/a). */
+  subject: string;
   /** The channel painting acts on: "RGB" (the layer) or "mask". */
   channel: string;
   saved: Array<{ path: string; format: string; asCopy: boolean; options: unknown }>;
@@ -102,6 +104,7 @@ export function fakePhotoshop() {
     listeners: new Map(),
     encoded: null,
     channel: "RGB",
+    subject: "some",
     saved: [],
   };
   const needModal = (what: string) => {
@@ -212,9 +215,14 @@ export function fakePhotoshop() {
         const bg = doc.layers.findIndex((x) => x.isBackgroundLayer);
         doc.layers.splice(bg < 0 ? doc.layers.length : bg, 0, L);
       },
-      async duplicate() {
+      async duplicate(target?: FakeDoc) {
         needModal("duplicate");
-        const doc = docOf(L);
+        const doc = target ?? docOf(L);
+        if (target) {
+          const c = layer({ name: L.name, kind: L.kind, box: { ...L.box } });
+          doc.layers.unshift(c);
+          return c;
+        }
         const d = layer({ name: L.name + " copy", kind: L.kind, box: { ...L.box } });
         doc.layers.splice(doc.layers.indexOf(L), 0, d);
         return d;
@@ -392,6 +400,9 @@ export function fakePhotoshop() {
       fn();
     };
     d.selection = {
+      get solid() {
+        return !state.subject || state.subject === "all";
+      },
       get bounds() {
         return sel ? { left: sel[0], top: sel[1], right: sel[2], bottom: sel[3] } : null;
       },
@@ -678,12 +689,25 @@ export function fakePhotoshop() {
             needModal("autoCutout");
             const doc = state.active!;
             const L = d.sampleAllLayers ? null : doc.activeLayers[0];
+            if (state.subject === "all") {
+              doc.selection._box = [0, 0, doc.width, doc.height]; // live: what a shrunk or flipped layer gave
+              out.push({});
+              continue;
+            }
             const b = L ? L.bounds : { left: 0, top: 0, right: doc.width, bottom: doc.height };
             // Select Subject finds a subject inside the layer: the middle half of its bounds.
             const w = b.right - b.left;
             const h = b.bottom - b.top;
             doc.selection._box = [b.left + w / 4, b.top + h / 4, b.right - w / 4, b.bottom];
             out.push({ ...d });
+          } else if (d._obj === "set" && d.deepSelect) {
+            needModal("select object");
+            const t = d.to;
+            const b = [t.left._value, t.top._value, t.right._value, t.bottom._value];
+            // Live (PS 28.1): the object inside the box, or the box itself when there is none.
+            state.active!.selection._box = state.subject === "none" ? b : [b[0] + 4, b[1] + 4, b[2] - 4, b[3] - 4];
+            if (state.subject === "none") state.subject = "";
+            out.push({});
           } else if (d._obj === "set" && d.to && Array.isArray(d.to._ref)) {
             needModal("select transparency");
             const doc = state.active!;
@@ -876,6 +900,20 @@ export function fakePhotoshop() {
           },
           sourceBounds: { left: b.left * k, top: b.top * k, right: b.right * k, bottom: b.bottom * k },
         };
+      },
+      async getSelection(o: { documentID: number; sourceBounds: { left: number; top: number; right: number; bottom: number } }) {
+        const s = state.docs.find((x) => x.id === o.documentID)!.selection.bounds;
+        const r = o.sourceBounds;
+        const [W, H] = [r.right - r.left, r.bottom - r.top];
+        const data = new Uint8Array(W * H);
+        for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) data[y * W + x] = x + r.left >= s.left && x + r.left < s.right && y + r.top >= s.top && y + r.top < s.bottom ? 255 : 0;
+        return { imageData: { width: W, height: H, components: 1, getData: async () => data, dispose() {} }, sourceBounds: r };
+      },
+      async putPixels(o: { documentID: number; layerID: number; imageData: { width: number; height: number; getData(): Promise<Uint8Array> }; targetBounds: { left: number; top: number } }) {
+        needModal("putPixels");
+        const L = state.docs.find((x) => x.id === o.documentID)!.layers.find((l) => l.id === o.layerID)!;
+        L.box = { l: o.targetBounds.left, t: o.targetBounds.top, w: o.imageData.width, h: o.imageData.height };
+        L.pixels = await o.imageData.getData();
       },
       async createImageDataFromBuffer(data: Uint8Array, o: { width: number; height: number; components: number }) {
         if (data.length !== o.width * o.height * o.components) throw new Error("buffer size does not match");

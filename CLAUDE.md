@@ -32,7 +32,7 @@ npm run typecheck
   loads (`js/` is generated and gitignored).
 - `src/slim.ts`: the advertised tool list is slimmed (zod still validates in full) and SDK validation errors become
   BAD_ARGS; it wraps the SDK's tools/list and tools/call handlers (`adaptToolHandlers`).
-- Tests: `test/tools-document.test.ts`, `tools-edit.test.ts`, `tools-layers-looks.test.ts`, `tools-retouch.test.ts`, `review.test.ts` (commands in a vm via
+- Tests: `test/tools-document.test.ts`, `tools-edit.test.ts`, `tools-layers-looks.test.ts`, `tools-retouch.test.ts`, `cutout.test.ts`, `review.test.ts` (commands in a vm via
   `test/plugin-harness.ts`), `e2e.test.ts` (built server over stdio + real plugin over WebSocket), `docs.test.ts`,
   `batch.test.ts`, `guide.test.ts`, `slim.test.ts`, `registry.test.ts`, `static.test.ts`. Real Photoshop: `npm run live` (`test/live.ts`, every tool,
   with read-backs) and `scripts/call.ts` (ad-hoc steps). `npm run check-api` checks `env.d.ts` against the docs.
@@ -96,6 +96,8 @@ npm run typecheck
   `grayscale` colour `gray` is ink: 0 is white, 100 black.
 - With no layer selected, setting `layerEffects` fails ("Set is not currently available") even with an explicit target.
 - `app.open` on a file that is already open returns the same document with its edits, not a fresh copy.
+- Object Selection by box is `set` selection to a rectangle with `deepSelect: true` (undocumented, 28.1). Select Subject
+  takes everything on a shrunk, flipped or partly off-canvas layer: `cutout` cuts at full size, then transforms.
 - Selection bounds are clipped to the canvas.
 - `layer.allLocked` only takes effect on the SELECTED layer (otherwise silently nothing); a locked layer silently
   ignores opacity and is not rasterized; a filter on a smart object becomes a smart filter without an error.
