@@ -27,7 +27,29 @@ const FILTERS: Record<string, { method: string; need: string[]; args: (a: Args) 
   offset: { method: "applyOffset", need: ["horizontal", "vertical"], args: (a) => [a.horizontal, a.vertical] },
   clouds: { method: "applyClouds", need: [], args: () => [] },
   despeckle: { method: "applyDespeckle", need: [], args: () => [] },
+  camera_raw: { method: "", need: ["raw"], args: () => [] },
+  liquify: { method: "", need: ["push"], args: () => [] },
 };
+
+/** Camera Raw's sliders and their keys in its descriptor (each tried live, 28.1). Its grain does nothing: add_noise. */
+const RAW_KEYS: Record<string, string> = {
+  exposure: "$Ex12", contrast: "$Cr12", highlights: "$Hi12", shadows: "$Sh12", whites: "$Wh12", blacks: "$Bk12", texture: "$CrTx", clarity: "$Cl12", dehaze: "$Dhze",
+  vibrance: "$Vibr", saturation: "$Strt", sharpen: "$Shrp", noise_reduction: "$LNR ", vignette: "$PCVA",
+};
+
+function cameraRaw(raw: Record<string, number>): object {
+  const d: Record<string, unknown> = { _obj: "Adobe Camera Raw Filter", $CrVe: "15.0", $PrVN: 6, $PrVe: 184549376 };
+  const custom = raw.temperature !== undefined || raw.tint !== undefined;
+  d.$WBal = { _enum: "$WBal", _value: custom ? "$Cst " : "$AsSh" };
+  if (custom) {
+    d.$Temp = Math.round(raw.temperature ?? 0);
+    d.$Tint = Math.round(raw.tint ?? 0);
+  }
+  for (const k of Object.keys(raw)) if (RAW_KEYS[k]) d[RAW_KEYS[k]] = Math.round(raw[k]);
+  // Exposure is a decimal: a whole number is taken as another type and ignored, without an error (seen live).
+  if (raw.exposure !== undefined) d.$Ex12 = Number.isInteger(raw.exposure) ? raw.exposure + 0.0001 : raw.exposure;
+  return d;
+}
 
 commands.apply_filter = async (a) => {
   const doc = findDoc(a.document_id);
@@ -36,6 +58,13 @@ commands.apply_filter = async (a) => {
   if (!f) fail("BAD_ARGS", `Unknown filter ${a.filter}.`, "Valid: " + Object.keys(FILTERS).join(", "));
   const missing = f.need.filter((k) => a[k] === undefined);
   if (missing.length) fail("BAD_ARGS", `${a.filter} needs ${missing.join(", ")}.`);
+  if (a.filter === "camera_raw" && !Object.keys(a.raw).length) fail("BAD_ARGS", "raw has no sliders set.");
+  if (a.filter === "liquify" && a.smart === true) fail("BAD_ARGS", "liquify changes pixels: it can't be a smart filter.", "Duplicate the layer first and pass rasterize: true.");
+  const run = async (l: PsLayer) => {
+    if (a.filter === "camera_raw") await play([cameraRaw(a.raw)], "camera_raw");
+    else if (a.filter === "liquify") await liquify(doc, l, a.push);
+    else await l[f.method as `apply${string}`](...f.args(a));
+  };
   if (a.smart === true && layer.isBackgroundLayer) fail("BAD_ARGS", "The Background can't be a smart object.", "Duplicate it first (layer_ops duplicate).");
   if (layer.kind !== "pixel" && a.rasterize !== true && a.smart !== true) {
     fail("BAD_ARGS", `Layer ${layer.id} is a ${layer.kind} layer; filters need pixels.`, "Pass smart: true to keep it editable (a smart filter), or rasterize: true to turn it into pixels.");
@@ -45,13 +74,13 @@ commands.apply_filter = async (a) => {
       selectLayer(doc, layer);
       if (layer.kind !== "smartObject") await play([{ _obj: "newPlacedLayer" }], "apply_filter");
       const so = doc.activeLayers[0];
-      await so[f.method as `apply${string}`](...f.args(a));
+      await run(so);
       return { layer: layerBrief(so), filter: a.filter, smart: true };
     }
     // On a smart object Photoshop would make a smart filter without a word: rasterize first and check it worked.
     if (layer.kind !== "pixel") await rasterizeChecked(doc, layer);
     else selectLayer(doc, layer);
-    await layer[f.method as `apply${string}`](...f.args(a));
+    await run(layer);
     return { layer: layerBrief(layer), filter: a.filter };
   });
 };

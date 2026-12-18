@@ -61,6 +61,51 @@ async function hiddenText(doc: PsDocument, layer: PsLayer): Promise<Record<strin
   return { text_height: px(needs), box_height: px(bottom - top), hint: "The text does not fit: its last lines are hidden. Use a taller or wider box, or a smaller size." };
 }
 
+interface StyleRange {
+  from: number;
+  to: number;
+  textStyle: Record<string, any>;
+}
+
+/** Gives parts of a text their own look: each style applies to every place its text occurs. Returns fonts not installed. */
+async function stylePartsOf(layer: PsLayer, styles: Args[]): Promise<string[]> {
+  const key = await getTextKey(layer);
+  const whole = String(key.textKey);
+  // Photoshop keeps point sizes; ours are the DOM's, so scale by what the first characters have in both.
+  const unit = key.textStyleRange[0].textStyle.size._value / layer.textItem.characterStyle.size;
+  let ranges: StyleRange[] = key.textStyleRange.map((r: StyleRange) => ({ from: r.from, to: r.to, textStyle: r.textStyle }));
+  for (const s of styles) {
+    const part = String(s.text).replace(/\r?\n/g, "\r");
+    const hits: number[] = [];
+    for (let i = whole.indexOf(part); i >= 0; i = whole.indexOf(part, i + part.length)) hits.push(i);
+    if (!hits.length) fail("NOT_FOUND", `styles: "${s.text}" is not in the text "${whole.replace(/\r/g, "\n").trim()}".`, "Copy the part exactly, capitals included.");
+    const change: Record<string, unknown> = {};
+    if (s.font !== undefined) change.fontPostScriptName = s.font;
+    if (s.size !== undefined) change.size = { _unit: "pointsUnit", _value: s.size * unit };
+    if (s.color) change.color = rgbDesc(s.color);
+    if (s.tracking !== undefined) change.tracking = s.tracking;
+    if (s.baseline !== undefined) change.baselineShift = { _unit: "pointsUnit", _value: s.baseline * unit };
+    if (s.strike !== undefined) change.strikethrough = { _enum: "strikethrough", _value: s.strike ? "xHeightStrikethroughOn" : "strikethroughOff" };
+    for (const at of hits) {
+      const end = at + part.length;
+      ranges = ranges.flatMap((r) => {
+        if (r.to <= at || r.from >= end) return [r];
+        const mine = { ...r.textStyle, ...change };
+        // What Photoshop worked out for the old font and size would win over the new ones.
+        for (const k of Object.keys(mine)) if (/^implied/.test(k) || (s.font !== undefined && /^font(Name|StyleName|Script|Technology|Available)$/.test(k))) delete mine[k];
+        return [
+          { from: r.from, to: Math.max(r.from, at), textStyle: r.textStyle },
+          { from: Math.max(r.from, at), to: Math.min(r.to, end), textStyle: mine },
+          { from: Math.min(r.to, end), to: r.to, textStyle: r.textStyle },
+        ].filter((x) => x.to > x.from);
+      });
+    }
+  }
+  await setTextKey({ textStyleRange: ranges.map((r) => ({ _obj: "textStyleRange", ...r })) });
+  const used = new Set(((await getTextKey(layer)).textStyleRange as StyleRange[]).map((r) => r.textStyle.fontPostScriptName));
+  return styles.map((s) => s.font).filter((f) => f !== undefined && !used.has(f));
+}
+
 commands.set_text = async (a) => {
   const doc = findDoc(a.document_id);
   const existing = a.layer_id !== undefined ? findLayer(doc, a.layer_id) : null;
@@ -104,7 +149,8 @@ commands.set_text = async (a) => {
     if (a.faux_bold !== undefined) cs.fauxBold = a.faux_bold === true;
     if (a.faux_italic !== undefined) cs.fauxItalic = a.faux_italic === true;
     if (a.align !== undefined) t.paragraphStyle.justification = ps.constants.Justification[ALIGN[a.align as keyof typeof ALIGN]];
-    if (a.box || a.warp || existing) selectLayer(doc, layer);
+    if (a.box || a.warp || a.styles || existing) selectLayer(doc, layer);
+    const noFont = a.styles ? await stylePartsOf(layer, a.styles) : [];
     if (a.box) {
       const [l, tp, r, b] = a.box as number[];
       const pt = 72 / doc.resolution;
@@ -125,6 +171,7 @@ commands.set_text = async (a) => {
     if (hidden) out.text_hidden = hidden;
     // A missing font is silently replaced: say so, the model can't see it otherwise.
     if (a.font !== undefined && out.font !== a.font) out.font_substituted = `${a.font} is not installed; Photoshop used ${out.font}. find_fonts lists installed fonts.`;
+    else if (noFont.length) out.font_substituted = `${noFont.join(", ")} not installed; Photoshop used another. find_fonts lists installed fonts.`;
     return out;
   });
 };

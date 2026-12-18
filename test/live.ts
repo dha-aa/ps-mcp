@@ -95,10 +95,10 @@ await step("get_document shows opacity, lock, kinds; max_layers counts the rest"
   ok(small.document.layers_not_shown >= 3 && small.hint, JSON.stringify(small).slice(0, 200));
 });
 await step("preview: a real JPEG at the asked size; one layer", async () => {
-  const r = await call("preview", { document_id: doc, max_edge: 400 });
+  const r = await call("preview", { document_id: doc, max_edge: 320 });
   const img = r.content.find((c) => c.type === "image");
   ok(img && Buffer.from(img.data, "base64").subarray(0, 2).toString("hex") === "ffd8", "not a JPEG");
-  ok(r.json.width === 400 && r.json.height === 300, JSON.stringify(r.json));
+  ok(r.json.width === 320 && r.json.height === 240, JSON.stringify(r.json));
   ok(!(await call("preview", { document_id: doc, layer_id: photo, max_edge: 200 })).isError, "layer preview failed");
 });
 
@@ -439,6 +439,71 @@ await step("review finds planted problems and changes nothing; changed, tiled an
   writeFileSync(join(dir, "comps.jpg"), Buffer.from(sheet.content.find((c) => c.type === "image").data, "base64"));
   const now = (await must("get_document", { document_id: d })).document.layers.find((l: Json) => l.id === title);
   ok(now.visible === false, "the comps preview left another version showing");
+  await must("canvas", { op: "close", document_id: d, discard: true });
+});
+await step("text parts, curved shapes, clone / heal / liquify / ink strokes: read back from the pixels", async () => {
+  const d = (await must("create_document", { width: 1000, height: 1000, resolution: 144, name: "mcp-live full" })).document.id;
+  const at = async (...points: number[][]) => ((await must("sample_colors", { document_id: d, points })).points as Json[]).map((p) => p.rgb as number[]);
+  const t = await must("set_text", { document_id: d, text: "big SALE now", font: "HelveticaNeue", size: 60, x: 500, y: 90, styles: [{ text: "SALE", font: "HelveticaNeue-Bold", size: 120, color: [1, 0, 0] }] });
+  ok(!t.font_substituted && Math.abs(centre(t.bounds)[0] - 500) <= 2 && t.bounds[3] - t.bounds[1] > 80, "text " + JSON.stringify(t));
+  const key = (await must("batch_play", { document_id: d, descriptors: [{ _obj: "get", _target: [{ _ref: "property", _property: "textKey" }, { _ref: "layer", _id: t.layer.id }] }] })).results[0].textKey.textStyleRange;
+  ok(key.length === 3 && key[1].textStyle.fontPostScriptName === "HelveticaNeue-Bold" && key[1].textStyle.size._value === 60 && key[2].textStyle.size._value === 30, "ranges " + JSON.stringify(key.map((k: Json) => [k.from, k.to, k.textStyle.size])));
+
+  const ring = await must("add_shape", { document_id: d, type: "path", d: "M50 0a50 50 0 1 1 0 100a50 50 0 1 1 0-100zM50 25a25 25 0 1 0 0 50a25 25 0 1 0 0-50z", bounds: [50, 200, 250, 400], color: [0, 0, 1] });
+  ok(near(ring.layer.bounds, [50, 200, 250, 400], 2), "ring " + JSON.stringify(ring));
+  const [hole, band, corner] = await at([150, 300], [75, 300], [58, 208]);
+  ok(hole[0] > 0.9 && band[2] > 0.9 && band[0] < 0.1 && corner[0] > 0.9, "ring pixels " + JSON.stringify([hole, band, corner]));
+
+  // A grey ramp with a black spot: heal must match the ramp, clone must not.
+  const ramp = (await must("add_fill", { document_id: d, type: "gradient", colors: [{ color: [0.9, 0.9, 0.9] }, { color: [0.3, 0.3, 0.3] }], angle: 0, name: "Ramp" })).layer.id;
+  await must("layer_ops", { document_id: d, op: "rasterize", layer_ids: [ramp] });
+  const want = (await at([700, 600]))[0][0];
+  await must("paint", { document_id: d, layer_id: ramp, op: "paint", area: "ellipse", bounds: [680, 580, 720, 620], color: [0, 0, 0] });
+  ok((await at([700, 600]))[0][0] < 0.05, "no spot");
+  await must("paint", { document_id: d, layer_id: ramp, op: "heal", area: "ellipse", bounds: [670, 570, 730, 630], from: [400, 600] });
+  const healed = (await at([700, 600]))[0][0];
+  ok(Math.abs(healed - want) < 0.03, `healed ${healed}, around it ${want}`);
+  await must("paint", { document_id: d, layer_id: ramp, op: "clone", area: "ellipse", bounds: [670, 770, 730, 830], from: [300, 800] });
+  const [copied, source, other] = (await at([700, 800], [300, 800], [900, 100])).map((c) => c[0]);
+  ok(Math.abs(copied - source) < 0.03, `cloned ${copied} from ${source}`);
+  ok(other > 0.2, "the rest of the layer is gone");
+  // The corners of each repaired rectangle: the ramp, untouched (they were once left empty).
+  const around = (await at([672, 572], [662, 562], [728, 628], [672, 772], [728, 828])).map((c) => c[0]);
+  const plain = (await at([672, 480], [662, 480], [728, 480], [672, 480], [728, 480])).map((c) => c[0]);
+  ok(around.every((v, i) => Math.abs(v - plain[i]) < 0.03), `corners ${around} / ${plain}`);
+
+  const bar = (await must("layer_ops", { document_id: d, op: "new_layer", name: "Bar" })).layer.id;
+  await must("paint", { document_id: d, layer_id: bar, op: "paint", area: "rect", bounds: [100, 500, 300, 900], color: [0, 0.6, 0] });
+  await must("apply_filter", { document_id: d, layer_id: bar, filter: "liquify", push: [{ at: [300, 700], size: 200, to: [350, 700] }] });
+  const [pulled, above] = await at([322, 700], [322, 520]);
+  ok(pulled[1] > 0.5 && pulled[0] < 0.1 && Math.abs(above[0] - above[1]) < 0.05, "liquify " + JSON.stringify([pulled, above]));
+  const ink = (await must("layer_ops", { document_id: d, op: "new_layer", name: "Ink" })).layer.id;
+  await must("paint", { document_id: d, layer_id: ink, op: "paint", area: "stroke", points: [[420, 450], [600, 380], [760, 460], [940, 390]], size: 40, taper: true, color: [0.1, 0.1, 0.5] });
+  writeFileSync(join(dir, "full.jpg"), Buffer.from((await call("preview", { document_id: d, final: true })).content.find((x) => x.type === "image").data, "base64"));
+  await must("canvas", { op: "close", document_id: d, discard: true });
+});
+await step("camera_raw on pixels and as a smart filter; CMYK keeps layers; TIFF and PDF files", async () => {
+  const d = (await must("create_document", { width: 400, height: 300, name: "mcp-live print" })).document.id;
+  const at = async () => ((await must("sample_colors", { document_id: d, points: [[200, 150]] })).points as Json[])[0].rgb as number[];
+  // In colour: Camera Raw does not change the white balance of a picture that is all grey.
+  const g = (await must("add_fill", { document_id: d, type: "gradient", colors: [{ color: [0.1, 0.1, 0.25] }, { color: [0.7, 0.6, 0.5] }] })).layer.id;
+  await must("layer_ops", { document_id: d, op: "rasterize", layer_ids: [g] });
+  const dark = await at();
+  await must("apply_filter", { document_id: d, layer_id: g, filter: "camera_raw", raw: { exposure: 1 } });
+  const bright = await at();
+  ok(bright[0] > dark[0] + 0.08, `exposure ${dark} -> ${bright}`);
+  const s = await must("apply_filter", { document_id: d, layer_id: g, filter: "camera_raw", raw: { temperature: 60 }, smart: true });
+  const warm = await at();
+  ok(s.layer.kind === "smartObject" && warm[0] - warm[2] > bright[0] - bright[2] + 0.1, `warm ${bright} -> ${warm}`);
+  await must("set_text", { document_id: d, text: "Print", size: 60, color: [1, 1, 1] });
+  const c = await must("canvas", { document_id: d, op: "convert", mode: "cmyk" });
+  const doc = (await must("get_document", { document_id: d })).document;
+  ok(c.mode === "CMYK" && !c.layers_lost && doc.mode === "CMYK" && doc.layers.length === 3 && doc.layers[0].kind === "text", JSON.stringify([c, doc]));
+  ok((await call("export", { document_id: d, path: join(dir, "no.png"), overwrite: true })).isError, "PNG of CMYK should be refused");
+  ok((await must("export", { document_id: d, path: join(dir, "print.tif"), overwrite: true })).bytes > 1000, "tif");
+  ok((await must("export", { document_id: d, path: join(dir, "print.pdf"), overwrite: true })).bytes > 1000, "pdf");
+  const p = await must("canvas", { document_id: d, op: "convert", mode: "rgb", profile: "Adobe RGB (1998)" });
+  ok(p.mode === "RGB", JSON.stringify(p));
   await must("canvas", { op: "close", document_id: d, discard: true });
 });
 await step("batch: the guide's recipes build a poster in one call; a failed step resumes with only the fix", async () => {

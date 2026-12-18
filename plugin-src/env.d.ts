@@ -81,6 +81,7 @@ interface PsDocument {
   trim(type: unknown, top?: boolean, left?: boolean, bottom?: boolean, right?: boolean): Promise<void>;
   rotate(angle: number): Promise<void>;
   flatten(): Promise<void>;
+  convertProfile(profile: string, intent: unknown, blackPointCompensation?: boolean, dither?: boolean): Promise<void>;
   groupLayers(layers: PsLayer[]): Promise<PsLayer>;
   createPixelLayer(o: { name?: string }): Promise<PsLayer>;
   createLayerGroup(o: { name?: string }): Promise<PsLayer>;
@@ -129,6 +130,7 @@ interface PsImageData {
   width: number;
   height: number;
   components: number;
+  colorProfile?: string;
   getData(o?: { chunky?: boolean }): Promise<Uint8Array>;
   dispose(): void;
 }
@@ -151,6 +153,7 @@ interface PsConstants {
   RasterizeType: Record<"ENTIRELAYER", unknown>;
   TrimType: Record<"TRANSPARENT" | "TOPLEFT" | "BOTTOMRIGHT", unknown>;
   SaveOptions: Record<"DONOTSAVECHANGES", unknown>;
+  Intent: Record<"RELATIVECOLORIMETRIC", unknown>;
   NoiseDistribution: Record<"GAUSSIAN" | "UNIFORM", unknown>;
 }
 

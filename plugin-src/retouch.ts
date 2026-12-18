@@ -74,18 +74,33 @@ commands.mask = async (a) => {
   });
 };
 
+/** A curve through the points, as a hand draws it: short straight pieces of [x, y]. */
+function smoothLine(pts: number[][]): number[][] {
+  if (pts.length < 3) return pts;
+  const per = Math.max(2, Math.min(8, Math.floor(160 / pts.length)));
+  const out: number[][] = [pts[0]];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [a, b, c, d] = [pts[Math.max(0, i - 1)], pts[i], pts[i + 1], pts[Math.min(pts.length - 1, i + 2)]];
+    for (let k = 1; k <= per; k++) {
+      const t = k / per;
+      out.push([0, 1].map((n) => 0.5 * (2 * b[n] + (c[n] - a[n]) * t + (2 * a[n] - 5 * b[n] + 4 * c[n] - d[n]) * t * t + (3 * b[n] - a[n] - 3 * c[n] + d[n]) * t * t * t)));
+    }
+  }
+  return out;
+}
+
 /** A thick line from p to q with round ends, as a polygon. */
-function capsule(p: number[], q: number[], r: number): Array<{ x: number; y: number }> {
+function capsule(p: number[], q: number[], r: number, rq = r): Array<{ x: number; y: number }> {
   const dir = Math.atan2(q[1] - p[1], q[0] - p[0]);
   const out: Array<{ x: number; y: number }> = [];
-  const arc = (c: number[], from: number) => {
+  const arc = (c: number[], from: number, r: number) => {
     for (let i = 0; i <= 12; i++) {
       const t = from + (Math.PI * i) / 12;
       out.push({ x: c[0] + r * Math.cos(t), y: c[1] + r * Math.sin(t) });
     }
   };
-  arc(q, dir - Math.PI / 2);
-  arc(p, dir + Math.PI / 2);
+  arc(q, dir - Math.PI / 2, rq);
+  arc(p, dir + Math.PI / 2, r);
   return out;
 }
 
@@ -98,12 +113,15 @@ async function selectArea(doc: PsDocument, a: Args): Promise<void> {
     return;
   }
   if (a.area === "stroke") {
-    const feather = a.feather ?? a.size / 5;
+    const feather = a.feather ?? a.size / (a.taper ? 25 : 5); // ink has a crisp edge
     // Feathering spreads outwards too: a thinner core keeps the stroke about `size` wide.
     const r = Math.max(0.5, a.size / 2 - feather / 2);
-    const pts = a.points as number[][];
+    let pts = smoothLine(a.points as number[][]);
+    if (a.taper && pts.length < 12) pts = pts.slice(0, -1).flatMap((p, i) => [0, 1, 2, 3, 4, 5].map((k) => [p[0] + ((pts[i + 1][0] - p[0]) * k) / 6, p[1] + ((pts[i + 1][1] - p[1]) * k) / 6])).concat([pts[pts.length - 1]]);
+    // Pen pressure: thin at both ends, full in the middle.
+    const at = (i: number) => (a.taper && pts.length > 1 ? Math.max(0.4, r * Math.sin(Math.PI * (0.04 + (0.92 * i) / (pts.length - 1))) ** 0.7) : r);
     const M = ps.constants.SelectionType;
-    for (let i = 0; i < Math.max(1, pts.length - 1); i++) await s.selectPolygon(capsule(pts[i], pts[i + 1] ?? pts[i], r), i ? M.EXTEND : M.REPLACE, 0, true);
+    for (let i = 0; i < Math.max(1, pts.length - 1); i++) await s.selectPolygon(capsule(pts[i], pts[i + 1] ?? pts[i], at(i), at(Math.min(i + 1, pts.length - 1))), i ? M.EXTEND : M.REPLACE, 0, true);
     if (feather >= 0.1) await s.feather(feather);
     return;
   }
@@ -115,6 +133,8 @@ commands.paint = async (a) => {
   const layer = findLayer(doc, a.layer_id);
   const onTheMask = a.op === "hide" || a.op === "reveal";
   if (layer.allLocked) fail("BAD_ARGS", `Layer ${layer.id} is locked.`, "set_layer locked: false first.");
+  const copies = a.op === "clone" || a.op === "heal";
+  if (copies && !a.from) fail("BAD_ARGS", `${a.op} needs from: the centre of the place to copy.`);
   if (a.op === "paint" && !a.color) fail("BAD_ARGS", "paint needs color.");
   if (a.area === "stroke" && !(a.points && a.points.length && a.size)) fail("BAD_ARGS", "area stroke needs points [[x,y], ...] and size (brush diameter in px).");
   if ((a.area === "rect" || a.area === "ellipse") && !a.bounds) fail("BAD_ARGS", `area ${a.area} needs bounds.`);
@@ -142,6 +162,8 @@ commands.paint = async (a) => {
       await onMask(doc, layer, [fill(a.op === "hide" ? "black" : "white")], "paint");
     } else if (a.op === "paint") {
       await play([selectChannel("RGB"), fill("color", { color: rgbDesc(a.color) })], "paint");
+    } else if (copies) {
+      await cloneArea(doc, layer, a);
     } else if (a.op === "erase") {
       await play([selectChannel("RGB"), { _obj: "delete" }], "paint");
     } else {

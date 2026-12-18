@@ -7,6 +7,8 @@ import { BLEND_MODES, docId, rgb, stops } from "./schemas.ts";
 const above = z.number().int().optional().describe("Put the new layer above this one (default: above the selected layer)");
 
 const p100 = z.number().min(-100).max(100);
+const RAW = ["temperature", "tint", "contrast", "highlights", "shadows", "whites", "blacks", "texture", "clarity", "dehaze", "vibrance", "saturation", "vignette"] as const;
+const point = z.tuple([z.number(), z.number()]);
 const p200 = z.number().min(-200).max(200);
 const balance = z.tuple([p100, p100, p100]);
 const channel = z.tuple([p200, p200, p200]);
@@ -18,12 +20,21 @@ export function registerLookTools(r: ToolRegistry): void {
     {
       title: "Apply filter",
       description:
-        "Runs a filter on a pixel layer (smart: true instead keeps the layer editable, as a smart filter; rasterize: true converts a smart object / text first). Parameters by filter: gaussian_blur radius; motion_blur angle, distance; add_noise amount (%), distribution, monochromatic; high_pass radius; unsharp_mask amount (%), radius, threshold; median / minimum / maximum radius; dust_and_scratches radius, threshold; twirl angle; pinch amount (-100..100); offset horizontal, vertical; sharpen, clouds, despeckle none.",
+        "Runs a filter on a pixel layer (smart: true instead keeps the layer editable, as a smart filter; rasterize: true converts a smart object / text first). Parameters by filter: gaussian_blur radius; motion_blur angle, distance; add_noise amount (%), distribution, monochromatic; high_pass radius; unsharp_mask amount (%), radius, threshold; median / minimum / maximum radius; dust_and_scratches radius, threshold; twirl angle; pinch amount (-100..100); offset horizontal, vertical; camera_raw raw (develops a photo; exposure in stops, the rest -100..100); liquify push (drag the area around at to to, or grow it: -100..100; smears if it reaches past the picture's edge); sharpen, clouds, despeckle none.",
     },
     z.strictObject({
       document_id: docId.optional(),
       layer_id: z.number().int(),
-      filter: z.enum(["gaussian_blur", "motion_blur", "add_noise", "high_pass", "unsharp_mask", "sharpen", "median", "dust_and_scratches", "minimum", "maximum", "twirl", "pinch", "offset", "clouds", "despeckle"]),
+      filter: z.enum(["gaussian_blur", "motion_blur", "add_noise", "high_pass", "unsharp_mask", "sharpen", "median", "dust_and_scratches", "minimum", "maximum", "twirl", "pinch", "offset", "clouds", "despeckle", "camera_raw", "liquify"]),
+      raw: z
+        .strictObject({
+          exposure: z.number().min(-5).max(5).optional(),
+          ...(Object.fromEntries(RAW.map((k) => [k, p100.optional()])) as Record<(typeof RAW)[number], z.ZodOptional<typeof p100>>),
+          sharpen: z.number().min(0).max(150).optional(),
+          noise_reduction: z.number().min(0).max(100).optional(),
+        })
+        .optional(),
+      push: z.array(z.strictObject({ at: point, size: z.number().min(4), to: point.optional(), grow: p100.optional() })).min(1).max(40).optional(),
       radius: z.number().positive().optional(),
       amount: z.number().optional(),
       angle: z.number().optional(),

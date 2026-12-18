@@ -10,7 +10,10 @@ import { review, type ReviewInput } from "../review.ts";
 import { WithImages, type ToolRegistry } from "./registry.ts";
 
 const docId = z.number().int().describe("Document id from get_document (default: the active document)");
-const WHOLE_MAX = 768;
+/** Longest side of a preview while working, and of the one final look. Asked to choose, models take 900-1100 px nearly every
+ * time (over 5 times the tokens of 384), so larger sizes need final: true. At 384 a 4:5 poster's layout, faces and small
+ * lines are still clear; at 256 cut-out edges and faces are not. review checks text by numbers. */
+const EDGE = { whole: 384, zoom: 640, tiled: 768, final: 1024 } as const;
 const region = z.tuple([z.number(), z.number(), z.number(), z.number()]);
 const imagePath = z.string().min(1).describe("Absolute path of an image file");
 const imageData = z.string().min(1).describe("Base64 image bytes or a data: URL, when there is no file on disk");
@@ -142,7 +145,7 @@ export function registerDocumentTools(r: ToolRegistry): void {
     {
       title: "Preview",
       description:
-        "A picture of a document as composited (or one layer alone). Costs about width x height / 750 tokens, so run review first (no image) and look at less: changed shows only the area changed since the last preview, bounds zooms in on small text or edges, several bounds or comps (every saved version) come tiled in one image.",
+        "A picture of a document as composited (or one layer alone). Costs about width x height / 750 tokens, so run review first (no image) and stay small while working: changed shows only the area changed since the last preview, bounds zooms in on small text or edges, several bounds or comps (every saved version) come tiled in one image. final: true once, at the end: the large one (1024 px).",
       readOnly: true,
       idempotent: true,
     },
@@ -152,7 +155,8 @@ export function registerDocumentTools(r: ToolRegistry): void {
       bounds: z.union([region, z.array(region).min(1).max(9)]).optional().describe("[left, top, right, bottom] px, or up to 9 of them"),
       changed: z.boolean().optional(),
       comps: z.boolean().optional(),
-      max_edge: z.number().int().min(64).max(2048).optional().describe("Longest side of the image in px (default 512, tiled 768)"),
+      final: z.boolean().optional(),
+      max_edge: z.number().int().min(64).max(2048).optional().describe("Longest side px, to go smaller (at most 384; zooms 640, tiled 768, final 1024)"),
     }),
     async (a, signal) => {
       const { document_id, layer_id, changed, comps, max_edge } = a;
@@ -161,17 +165,18 @@ export function registerDocumentTools(r: ToolRegistry): void {
       let bounds = tiles?.length === 1 ? tiles[0] : (a.bounds as number[] | undefined);
       if (layer_id !== undefined && (comps || (tiles && tiles.length > 1))) throw new PsToolError("BAD_ARGS", "layer_id shows one layer: it can't be combined with comps or several bounds.");
       let note: string | undefined;
-      // A large picture of everything costs 3-4 times as much and still doesn't show edges: zooms do.
-      const whole = !a.bounds && !changed && !comps && layer_id === undefined;
-      if (whole && (max_edge ?? 0) > WHOLE_MAX) note = `Whole-document previews stop at ${WHOLE_MAX} px: zoom in with bounds for detail.`;
       if (changed) {
         bounds = r.changes.area(document_id) ?? undefined;
         if (!bounds) note = "No recorded change since the last preview: this is the whole document.";
       }
       const tiled = comps || (tiles && tiles.length > 1);
+      const whole = !bounds && !tiled && layer_id === undefined;
+      const most = a.final ? EDGE.final : tiled ? EDGE.tiled : whole ? EDGE.whole : EDGE.zoom;
+      const edge = Math.min(max_edge ?? (a.final || tiled || whole ? most : 512), most);
+      if ((max_edge ?? 0) > most && !a.final) note = [note, `Shown at ${most} px, the most while working: bounds zooms in on detail, final: true is the large one for the end.`].filter(Boolean).join(" ");
       const { data, ...info } = (await (tiled
-        ? r.call("preview_tiles", { document_id, regions: tiles, comps, max_edge: max_edge ?? 768 }, signal)
-        : r.call("preview", { document_id, layer_id, bounds, max_edge: whole ? Math.min(max_edge ?? 512, WHOLE_MAX) : max_edge ?? 512 }, signal))) as { data: string; [k: string]: unknown };
+        ? r.call("preview_tiles", { document_id, regions: tiles, comps, max_edge: edge }, signal)
+        : r.call("preview", { document_id, layer_id, bounds, max_edge: edge }, signal))) as { data: string; [k: string]: unknown };
       if (!layer_id && (changed || !a.bounds)) r.changes.clear(); // a zoom elsewhere doesn't show what changed
       return new WithImages(note ? { ...info, note } : info, [{ data, mimeType: "image/jpeg" }]);
     },

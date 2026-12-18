@@ -17,7 +17,7 @@ npm run typecheck
   send `cancel`, warns when the plugin build differs from `plugin/js/build.json`) · `src/sandbox.ts` ·
   `src/images.ts` (path or base64 -> file + size) · `src/palette.ts` (k-means) · `src/docs.ts` (UXP docs cache/search) ·
   `src/guide.ts` (what `guide` serves: `TOOL_MAP`, recipes, `signature()` from the schemas, `DESIGN_RULES`) ·
-  `src/suggest.ts` ("did you mean") · `src/review.ts` (the rules `review` checks, on layer data + a thumbnail) ·
+  `src/suggest.ts` ("did you mean") · `src/svgpath.ts` (SVG path data -> Bezier subpaths) · `src/review.ts` (the rules `review` checks, on layer data + a thumbnail) ·
   `src/changes.ts` (boxes changed since the last preview).
 - `src/tools/registry.ts` `ToolRegistry.bridged` / `.tool` (annotations, compact JSON, 25k cap, error format,
   `WithImages`). Tools by group in `src/tools/`: `document`, `actions`, `edit` (text, select, colours, export, record),
@@ -32,7 +32,7 @@ npm run typecheck
   loads (`js/` is generated and gitignored).
 - `src/slim.ts`: the advertised tool list is slimmed (zod still validates in full) and SDK validation errors become
   BAD_ARGS; it wraps the SDK's tools/list and tools/call handlers (`adaptToolHandlers`).
-- Tests: `test/tools-document.test.ts`, `tools-edit.test.ts`, `tools-layers-looks.test.ts`, `tools-retouch.test.ts`, `cutout.test.ts`, `review.test.ts` (commands in a vm via
+- Tests: `test/tools-document.test.ts`, `tools-edit.test.ts`, `tools-layers-looks.test.ts`, `tools-retouch.test.ts`, `cutout.test.ts`, `full.test.ts`, `review.test.ts` (commands in a vm via
   `test/plugin-harness.ts`), `e2e.test.ts` (built server over stdio + real plugin over WebSocket), `docs.test.ts`,
   `batch.test.ts`, `guide.test.ts`, `slim.test.ts`, `registry.test.ts`, `static.test.ts`. Real Photoshop: `npm run live` (`test/live.ts`, every tool,
   with read-backs) and `scripts/call.ts` (ad-hoc steps). `npm run check-api` checks `env.d.ts` against the docs.
@@ -98,6 +98,16 @@ npm run typecheck
 - `app.open` on a file that is already open returns the same document with its edits, not a fresh copy.
 - Object Selection by box is `set` selection to a rectangle with `deepSelect: true` (undocumented, 28.1). Select Subject
   takes everything on a shrunk, flipped or partly off-canvas layer: `cutout` cuts at full size, then transforms.
+- A smart object made from a clipped photo and its base has the base's `bounds`, but its transform spans the whole
+  hidden photo: position it by `bounds`, not `placedBox`.
+- Camera Raw runs from batchPlay (`Adobe Camera Raw Filter`, keys in `RAW_KEYS`), also as a smart filter; `$GrnA` (grain)
+  does nothing, temperature needs `$WBal` `$Cst `, and a whole-number `$Ex12` is ignored (send 1.0001); an all-grey
+  picture keeps its white balance. `getPixels` of a
+  layer is trimmed to its content: `withRoom` before moving pixels past it. Text parts: `textStyleRange` in textKey, sizes in points; no
+  `underline` value tried is accepted (it stays off, silently).
+- `stroke` of the work path with the brush works (`using: {_class: "paintbrushTool"}`) but has no pressure: `paint` draws
+  its own tapered stroke. `convertMode` needs `merge: false, rasterize: false` or Photoshop asks.
+- `putPixels` with `replace: false` still overwrites its whole rectangle, transparent pixels included: blend first (`laidOver`).
 - Selection bounds are clipped to the canvas.
 - `layer.allLocked` only takes effect on the SELECTED layer (otherwise silently nothing); a locked layer silently
   ignores opacity and is not rasterized; a filter on a smart object becomes a smart filter without an error.

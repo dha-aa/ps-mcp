@@ -53,22 +53,22 @@ After changing `plugin-src/`, run `npm run build` and press **Reload** in UXP De
 | | `place_image` | Place an image as a smart-object layer: `fit` contain / cover / stretch / none, centre `x,y`, `name`, `opacity`, `locked`. |
 | | `cutout` | A person or object cut out of a photo file (as a smart object) or of a layer in place: the main subject, or the thing inside `box`; takes a plain background's colour out of the edge. |
 | | `review` | Finds cut-off, hidden, straight-cut, small, low-contrast, overlapping, off-canvas and misaligned things without an image (a few dozen tokens). |
-| | `preview` | JPEG of the document or one layer, shrunk to `max_edge` (default 512, at most 768 for the whole document); only what `changed`, a zoom on `bounds`, or several zooms / all `comps` tiled in one image, to compare with a reference. |
-| | `export` | Save as PNG / JPEG / PSD / GIF (sandboxed path, no overwrite unless asked, waits for the file). |
-| Text | `set_text` | Create or edit text: font, size, colour, alignment, tracking, leading, caps, centre; wrapping text boxes (`box`) and curved text (`warp`). Reports a substituted font and text that does not fit. |
+| | `preview` | JPEG of the document or one layer, at most 384 px while working (zooms 640, tiled 768), 1024 px with `final`; only what `changed`, a zoom on `bounds`, or several zooms / all `comps` tiled in one image, to compare with a reference. |
+| | `export` | Save as PNG / JPEG / PSD / GIF / TIFF / print PDF (sandboxed path, no overwrite unless asked, waits for the file). |
+| Text | `set_text` | Create or edit text: font, size, colour, alignment, tracking, leading, caps, centre; wrapping text boxes (`box`) and curved text (`warp`); parts with their own look (`styles`). Reports a substituted font and text that does not fit. |
 | | `find_fonts` | Installed fonts and their PostScript names. |
 | Selection | `select` | Rect / ellipse / polygon / all / none / inverse / subject / sky / a colour / a layer's pixels / the object in a box; add / subtract / intersect; expand, contract, smooth, feather; make a layer mask from it. |
 | | `mask` | Add, gradient fade, invert, density, feather, switch, apply or delete a layer's mask. |
-| | `paint` | Brush stroke or area: colour, erase, hide / reveal on the mask, remove an object. |
+| | `paint` | Brush stroke or area: colour, erase, hide / reveal on the mask, remove an object, clone, heal; tapered ink strokes. |
 | Colour | `sample_colors` | Colours at points and a palette of the main colours with their share. |
 | Layers | `set_layer` | Name, visibility, opacity, fill, blend mode, lock, clipping; Blend If; move, scale, rotate, skew, flip about the centre; perspective fit to 4 corners; stacking order. |
 | | `layer_ops` | New layer / group, duplicate, delete, group, merge, rasterize, make a smart object, replace its image. |
 | | `align` | Align on the canvas or each other, space evenly or by a fixed gap. |
-| | `add_shape` | Vector rectangles (rounded), ellipses, polygons, lines; solid, gradient, outlined. |
-| Document | `canvas` | Crop, resize image (aspect kept), resize canvas, trim, rotate, flatten, save, close (never loses changes unasked). |
+| | `add_shape` | Vector rectangles (rounded), ellipses, polygons, lines, any curve from SVG path data; solid, gradient, outlined. |
+| Document | `canvas` | Crop, resize image (aspect kept), resize canvas, trim, rotate, flatten, convert to CMYK / a profile, save, close (never loses changes unasked). |
 | | `comps` | Layer comps: save, apply, list, delete versions of a design in one document. |
 | | `history` | List states, undo / redo, go to a state. |
-| Looks | `apply_filter` | Gaussian / motion blur, noise, high pass, unsharp mask, sharpen, median, dust & scratches, min / max, twirl, pinch, offset, clouds, despeckle. |
+| Looks | `apply_filter` | Gaussian / motion blur, noise, high pass, unsharp mask, sharpen, median, dust & scratches, min / max, twirl, pinch, offset, clouds, despeckle, Camera Raw, liquify. |
 | | `add_fill` | Solid or gradient fill layer, full canvas or shaped (rect / ellipse / polygon becomes its mask). |
 | | `add_adjustment` | Brightness / contrast, hue / saturation, vibrance, black & white, levels, curves, photo filter, gradient map, invert, posterize, threshold, colour balance, exposure, channel mixer, selective colour. |
 | | `set_style` | Stroke, drop shadow, outer / inner glow, colour overlay; keeps the other effects. |

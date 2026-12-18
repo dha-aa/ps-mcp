@@ -40,6 +40,20 @@ export function registerEditTools(r: ToolRegistry): void {
         })
         .optional()
         .describe("Curved text: bend % (default 50, negative curves the other way), horizontal / vertical distortion %"),
+      styles: z
+        .array(z.strictObject({
+          text: z.string().min(1),
+          font: z.string().min(1).optional(),
+          size: z.number().min(0.1).max(5000).optional(),
+          color: rgb.optional(),
+          tracking: z.number().min(-1000).max(1000).optional(),
+          baseline: z.number().optional().describe("px up"),
+          strike: z.boolean().optional(),
+        }))
+        .min(1)
+        .max(40)
+        .optional()
+        .describe("Parts of the text with their own look, e.g. one bold word"),
       align: z.enum(["left", "center", "right"]).optional(),
       tracking: z.number().min(-1000).max(1000).optional().describe("1/1000 em"),
       leading: z.number().min(0).max(5000).optional().describe("Line spacing in px"),
@@ -117,22 +131,22 @@ export function registerEditTools(r: ToolRegistry): void {
     "export",
     {
       title: "Export",
-      description: "Saves a document as PNG, JPEG, PSD or GIF (format from the extension unless given). By default a copy, so the open document keeps its own file.",
+      description: "Saves a document as PNG, JPEG, PSD, GIF, TIFF or print PDF (format from the extension unless given). By default a copy, so the open document keeps its own file.",
       destructive: true,
     },
     z.strictObject({
       document_id: docId.optional(),
       path: z.string().min(1).describe("Absolute output path"),
-      format: z.enum(["png", "jpg", "psd", "gif"]).optional(),
+      format: z.enum(["png", "jpg", "psd", "gif", "tif", "pdf"]).optional(),
       quality: z.number().int().min(0).max(12).optional().describe("JPEG quality (default 10)"),
       as_copy: z.boolean().default(true),
       overwrite: z.boolean().default(false),
     }),
     async (a, signal) => {
       const path = assertAllowed(a.path, ALLOWED_DIRS);
-      const ext = extname(path).slice(1).toLowerCase().replace("jpeg", "jpg");
-      const format = a.format ?? (["png", "jpg", "psd", "gif"].includes(ext) ? (ext as "png") : undefined);
-      if (!format) throw new PsToolError("BAD_ARGS", `Can't tell the format from "${extname(path)}".`, "Use .png, .jpg, .psd or .gif, or pass format.");
+      const ext = extname(path).slice(1).toLowerCase().replace("jpeg", "jpg").replace("tiff", "tif");
+      const format = a.format ?? (["png", "jpg", "psd", "gif", "tif", "pdf"].includes(ext) ? (ext as "png") : undefined);
+      if (!format) throw new PsToolError("BAD_ARGS", `Can't tell the format from "${extname(path)}".`, "Use .png, .jpg, .psd, .gif, .tif or .pdf, or pass format.");
       if (!existsSync(dirname(path))) throw new PsToolError("NOT_FOUND", `Folder ${dirname(path)} does not exist.`);
       if (existsSync(path) && !a.overwrite) throw new PsToolError("EXISTS", `${path} already exists.`, "Pass overwrite: true to replace it, or choose another name.");
       await r.call("export", { document_id: a.document_id, path, format, quality: a.quality, as_copy: a.as_copy }, signal);

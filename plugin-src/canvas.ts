@@ -54,6 +54,23 @@ commands.canvas = async (a) => {
         await doc.flatten();
         return { document: docBrief(doc), flattened: n };
       }
+      case "convert": {
+        if (!a.mode && !a.profile) fail("BAD_ARGS", "convert needs mode or profile.");
+        const now = doc.mode;
+        const count = layerIds(doc).size;
+        const CLASSES: Record<string, string> = { rgb: "RGBColorMode", cmyk: "CMYKColorMode", grayscale: "grayscaleMode", lab: "labColorMode" };
+        // merge and rasterize false: without them Photoshop would ask, or flatten.
+        if (a.mode && doc.mode.toLowerCase() !== CLASSES[a.mode].toLowerCase()) await play([{ _obj: "convertMode", to: { _class: CLASSES[a.mode] }, merge: false, rasterize: false }], "convert");
+        if (a.profile) {
+          try {
+            await doc.convertProfile(a.profile, ps.constants.Intent.RELATIVECOLORIMETRIC, true, true);
+          } catch (e) {
+            fail("BAD_ARGS", `Photoshop can't convert to "${a.profile}": ${toErr(e).message}`, 'Use the profile\'s exact name, e.g. "Coated FOGRA39 (ISO 12647-2:2004)", "Adobe RGB (1998)" or "Working CMYK".');
+          }
+        }
+        const left = layerIds(doc).size;
+        return { mode: doc.mode.replace(/ColorMode$|Mode$/, ""), was: now.replace(/ColorMode$|Mode$/, ""), ...(a.profile ? { profile: a.profile } : {}), ...(left < count ? { layers_lost: count - left } : {}) };
+      }
       default:
         fail("BAD_ARGS", `Unknown op ${a.op}.`);
     }

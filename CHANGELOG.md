@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.10.0
+
+What a designer and a retoucher still missed, as options on the tools there are. The plugin changed: reload it.
+
+- `set_text` `styles`: parts of a text with their own font, size, colour, tracking, height or strike-through.
+- `add_shape` type `path`: any curved shape from SVG path data, with holes, fitted into `bounds`.
+- `paint`: `clone` and `heal` from a clean place; strokes curve through their points, `taper` thins their ends.
+- `apply_filter`: `camera_raw` (exposure, highlights, shadows, temperature, clarity, dehaze ...; also as a smart filter)
+  and `liquify` (push, grow, shrink).
+- `canvas` `convert`: CMYK, RGB, Lab or greyscale and ICC profiles, layers kept. `export`: TIFF and PDF.
+- `preview` of the whole document is at most 384 px while working (zooms 640, tiled 768). `final: true` gives the large one, 1024 px, for the
+  end. In a real session nearly every preview had asked for 900-1100 px, over 5 times the tokens.
+- The instructions no longer ask for a preview after changes the results already confirm (moves, sizes, wording).
+
 ## 0.9.0
 
 Fewer previews and no outside scripts for cut-outs. The plugin changed: reload it.

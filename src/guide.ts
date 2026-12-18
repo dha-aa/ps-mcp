@@ -14,23 +14,23 @@ export const TOOL_MAP: Array<[area: string, rows: Array<[tool: string, use: stri
     ["batch", "several steps in one call: the normal way to build"],
     ["get_document", "the active document's layers (ids, kinds, bounds); documents: true lists the open ones"],
     ["review", "find cut-off, tiny, low-contrast, overlapping or misaligned things without an image: run it first"],
-    ["preview", "see the document, what changed, a zoom, or several views tiled"],
+    ["preview", "see the document (small while working, final: true at the end), what changed, a zoom, or several views tiled"],
   ]],
   ["Documents", [
     ["create_document", "new document"],
     ["open_image", "an image file as its own document"],
     ["place_image", "an image as a layer, fitted to the canvas"],
     ["cutout", "a person or object cut out of a photo, as its own layer"],
-    ["canvas", "crop, resize, trim, rotate, flatten, save or close the document"],
+    ["canvas", "crop, resize, trim, rotate, flatten, convert (CMYK, profiles), save or close the document"],
     ["comps", "versions of a design in one document (layer comps)"],
-    ["export", "save PNG / JPEG / PSD / GIF"],
+    ["export", "save PNG / JPEG / PSD / GIF / TIFF / PDF"],
     ["history", "undo, redo, go to a state"],
   ]],
   ["Layers", [
-    ["set_text", "make or change text: a line, a wrapping paragraph (box), curved (warp)"],
+    ["set_text", "make or change text: a line, a wrapping paragraph (box), curved (warp), words with their own look (styles)"],
     ["find_fonts", "PostScript names for set_text (never guess one)"],
     ["add_fill", "solid or gradient layer, whole canvas or a soft-edged area (backgrounds, glows, shades)"],
-    ["add_shape", "crisp vector shapes: cards, buttons, badges, lines, arrows"],
+    ["add_shape", "crisp vector shapes: cards, buttons, badges, lines, any curve (SVG path)"],
     ["align", "line layers up and space them evenly"],
     ["set_layer", "move, scale, rotate, skew, fit to 4 corners, opacity, blend, Blend If, clip, lock, order, rename"],
     ["layer_ops", "new, duplicate, delete, group, merge, rasterize, smart object, replace its image"],
@@ -38,10 +38,10 @@ export const TOOL_MAP: Array<[area: string, rows: Array<[tool: string, use: stri
   ["Looks and pixels", [
     ["set_style", "layer styles: stroke, shadow, glows, overlays, bevel"],
     ["add_adjustment", "adjustment layer: levels, curves, hue / saturation, gradient map ..."],
-    ["apply_filter", "blur, noise, sharpen, high pass ... on pixels"],
+    ["apply_filter", "blur, noise, sharpen ...; camera_raw to develop a photo; liquify"],
     ["select", "selection by shape, subject, sky, colour or layer; turn it into a layer mask (remove a background)"],
     ["mask", "fade, invert, soften, switch, apply or delete a layer's mask"],
-    ["paint", "brush or fill an area: colour, erase, hide / reveal, remove an object"],
+    ["paint", "brush or fill an area: colour, erase, hide / reveal, remove an object, clone, heal"],
     ["sample_colors", "exact colours at points, or a palette (cheaper than a preview to match colours)"],
   ]],
   ["Anything else", [
@@ -58,14 +58,16 @@ export const DESIGN_RULES = `Work like a senior designer. S = the canvas's short
 - Depth: backgrounds with a gradient, vignette or light, not flat unless asked; soft shadows (low opacity, large size), never hard boxes; one accent colour, sparingly.
 - Text over a photo needs contrast: a gradient fill between photo and text, not a box.
 - Stay editable: adjustments, masks, clips and styles rather than merged pixels; name layers.
-- Before finishing: review and fix what it finds, then one preview to judge the look.`;
+- Before finishing: review and fix what it finds, then one preview final: true to judge the look.`;
 
 const HOWTO = {
   build: `1. One batch: document, background, images, text, styles, then review and a preview. Name steps with as, use "$name.id":
   batch {"steps":[{"tool":"create_document","args":{"width":1080,"height":1350,"name":"Poster"}},{"tool":"add_fill","as":"bg","args":{"type":"gradient","colors":[{"color":[0.05,0.07,0.16]},{"color":[0.16,0.1,0.35]}],"angle":60,"name":"BG"}},{"tool":"set_text","as":"title","args":{"text":"Night Market","size":150,"color":[1,1,1],"x":540,"y":520,"name":"Title"}},{"tool":"set_style","args":{"layer_id":"$title.id","drop_shadow":{"opacity":35,"size":40,"distance":10}}},{"tool":"review"},{"tool":"preview"}]}
 2. Fix in one more batch, ending with review and only the changed area (a fraction of the tokens):
   preview {"changed":true}
-3. Export only when asked:
+3. When review is clean, one large look:
+  preview {"final":true}
+4. Export only when asked:
   export {"path":"/absolute/path/poster.png"}
 - Shared arguments once, in defaults:
   batch {"defaults":{"set_text":{"size":40,"color":[1,1,1],"x":540}},"steps":[{"tool":"set_text","args":{"text":"Fri 8 pm","y":700}},{"tool":"set_text","args":{"text":"Pier 4","y":760}}]}
@@ -74,6 +76,8 @@ const HOWTO = {
 - Results show the outcome (ids, bounds, font used): don't re-read to confirm. Text bounds tell you if it fits; change size or x,y from them without a preview.
 - Body text: box wraps it; text_hidden in the result means it does not fit:
   set_text {"text":"Street food, vinyl and late trains. Every Friday until the last plate is gone.","size":40,"color":[1,1,1],"box":[140,900,940,1080],"align":"center"}
+- One word bolder, larger or in the accent colour:
+  set_text {"text":"big SALE now","font":"HelveticaNeue","size":60,"styles":[{"text":"SALE","font":"HelveticaNeue-Bold","size":120,"color":[1,0.3,0.2]}]}
 - Curved text for badges:
   set_text {"text":"EST. 2026","size":60,"warp":{"style":"arc","bend":35}}
 - Check small type with a zoom, not a bigger image; several zooms in one:
@@ -93,6 +97,8 @@ const HOWTO = {
   select {"shape":"subject","layer_id":12,"contract":1,"feather":1,"mask_layer_id":12}
 - Photo inside a shape or text: place it just above, then clip:
   batch {"steps":[{"tool":"place_image","as":"photo","args":{"path":"/absolute/path/photo.jpg","fit":"cover","above":7}},{"tool":"set_layer","args":{"layer_id":"$photo.id","clip":true}}]}
+- Develop a photo first (smart: true keeps it editable):
+  apply_filter {"layer_id":12,"filter":"camera_raw","raw":{"exposure":0.3,"highlights":-40,"shadows":30,"temperature":8,"clarity":10},"smart":true}
 - Grade with adjustment layers; clip: true limits one to the layer below:
   add_adjustment {"type":"curves","points":[[0,12],[64,56],[192,205],[255,250]]}
   add_adjustment {"type":"hue_saturation","saturation":-15}
@@ -104,6 +110,8 @@ const HOWTO = {
   batch {"steps":[{"tool":"layer_ops","as":"copy","args":{"op":"duplicate","layer_ids":[12]}},{"tool":"apply_filter","args":{"layer_id":"$copy.layers.0.id","filter":"high_pass","radius":2,"rasterize":true}},{"tool":"set_layer","args":{"layer_id":"$copy.layers.0.id","blend":"overlay"}}]}`,
   retouch: `- Remove an object, blemish or watermark of your own: on a copy of the photo, an area a bit larger than it:
   batch {"steps":[{"tool":"layer_ops","as":"copy","args":{"op":"duplicate","layer_ids":[12],"name":"Retouch"}},{"tool":"paint","args":{"layer_id":"$copy.layers.0.id","op":"remove","area":"ellipse","bounds":[420,300,520,390],"rasterize":true}},{"tool":"preview","args":{"bounds":[320,200,620,490]}}]}
+- Blemishes and stray marks where remove smears: heal from clean skin, sky or wall close by (clone copies without matching):
+  paint {"layer_id":12,"op":"heal","area":"ellipse","bounds":[420,300,450,330],"from":[480,315]}
 - Fade a photo into the background (visible at from, gone at to):
   mask {"layer_id":12,"op":"gradient","from":[540,700],"to":[540,1100]}
 - Clean a cut-out's edge: hide or bring back parts with soft strokes; nothing is lost:
@@ -124,6 +132,11 @@ const HOWTO = {
   align {"layer_ids":[4,5,6],"distribute":"horizontal","gap":32,"y":"middle"}
 - Left-align a text stack to a 72 px margin:
   align {"layer_ids":[7,8,9],"x":"left","margin":72}
+- Waves and blobs: SVG path data in canvas px. Icons: any path with bounds, fitted inside in proportion (an inner subpath is a hole):
+  add_shape {"type":"path","d":"M0 1150C270 1050 810 1250 1080 1130V1350H0Z","color":[0.2,0.5,0.9]}
+  add_shape {"type":"path","d":"M50 0a50 50 0 1 1 0 100a50 50 0 1 1 0-100zM50 25a25 25 0 1 0 0 50a25 25 0 1 0 0-50z","bounds":[80,80,200,200],"color":[1,1,1]}
+- For print, when the design is done: convert, then a PDF or TIFF:
+  batch {"steps":[{"tool":"canvas","args":{"op":"convert","mode":"cmyk"}},{"tool":"export","args":{"path":"/absolute/path/poster.pdf"}}]}
 - Divider:
   add_shape {"type":"line","points":[[72,900],[1008,900]],"width":2,"color":[1,1,1],"opacity":40}
 - Mockup on a screen or wall: place the design above the photo, then fit it to the four corners (multiply or a little less opacity beds it in):

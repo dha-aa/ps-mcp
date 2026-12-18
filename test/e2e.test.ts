@@ -144,12 +144,18 @@ test("plugin connects, full reference-image flow, errors the model can act on", 
   const opened = await s.call("open_image", { path: ref });
   assert.equal(opened.json.document.width, 800);
 
-  const prev = await s.call("preview", { document_id: created.json.document.id, max_edge: 500 });
+  const prev = await s.call("preview", { document_id: created.json.document.id, max_edge: 300 });
   assert.equal(prev.isError, false, JSON.stringify(prev.json));
-  assert.deepEqual(prev.json, { width: 500, height: 500, scale: 50 });
+  assert.deepEqual(prev.json, { width: 300, height: 300, scale: 30 });
   const img = prev.content.find((c) => c.type === "image");
   assert.equal(img.mimeType, "image/jpeg");
   assert.ok(img.data.length > 10);
+  const big = (await s.call("preview", { document_id: created.json.document.id, max_edge: 1100 })).json;
+  assert.equal(big.width, 384, "large previews only at the end");
+  assert.match(big.note, /final: true/);
+  assert.equal((await s.call("preview", { document_id: created.json.document.id, max_edge: 1100, bounds: [0, 0, 900, 900] })).json.width, 640);
+  const last = (await s.call("preview", { document_id: created.json.document.id, final: true })).json;
+  assert.deepEqual([last.width, last.note], [1000, undefined], "final: up to 1024, never enlarged");
 
   const doc = await s.call("get_document", { document_id: created.json.document.id });
   const layers = doc.json.document.layers;
@@ -281,7 +287,7 @@ test("slice 1 over the wire: set_text, sample_colors palette and points, export 
   assert.equal((await s.call("export", { path: out })).json.error.code, "EXISTS");
   assert.equal((await s.call("export", { path: out, overwrite: true })).isError, false);
   assert.equal((await s.call("export", { path: join(root, "outside.png") })).json.error.code, "FORBIDDEN");
-  assert.equal((await s.call("export", { path: join(allowed, "x.tiff") })).json.error.code, "BAD_ARGS");
+  assert.equal((await s.call("export", { path: join(allowed, "x.xyz") })).json.error.code, "BAD_ARGS");
   assert.equal((await s.call("export", { path: join(allowed, "no", "x.png") })).json.error.code, "NOT_FOUND");
   await s.close();
 });

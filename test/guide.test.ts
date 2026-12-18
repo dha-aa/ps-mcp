@@ -41,7 +41,7 @@ test("every example call passes its tool's schema (batch steps too)", () => {
 });
 
 test("signatures come from the schemas", () => {
-  assert.equal(signature("export", seen.get("export").schema), 'export(path: str, format?: png|jpg|psd|gif, quality?: int, as_copy?: bool=true, overwrite?: bool=false)');
+  assert.equal(signature("export", seen.get("export").schema), 'export(path: str, format?: png|jpg|psd|gif|tif|pdf, quality?: int, as_copy?: bool=true, overwrite?: bool=false)');
   const all = guideText([], [...seen].map(([name, s]) => ({ name, ...s })));
   assert.match(all, /set_layer\(layer_id: int, .*blend\?: blend mode/);
   assert.match(all, /Blend modes: normal, multiply/);

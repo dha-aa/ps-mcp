@@ -8,6 +8,7 @@ commands.add_shape = async (a) => {
   if ((a.type === "rect" || a.type === "ellipse") && !a.bounds) fail("BAD_ARGS", `${a.type} needs bounds [left, top, right, bottom].`);
   if (a.type === "polygon" && !(a.points && a.points.length >= 3)) fail("BAD_ARGS", "polygon needs at least 3 points.");
   if (a.type === "line" && !(a.points && a.points.length === 2 && a.width)) fail("BAD_ARGS", "line needs 2 points and width.");
+  if (a.type === "path" && !a.subpaths) fail("BAD_ARGS", "path needs d: SVG path data.");
   if (!a.color && !a.colors && !a.stroke) fail("BAD_ARGS", "A shape needs color, colors (gradient) or stroke.");
   const above = a.above !== undefined ? findLayer(doc, a.above) : null;
   return modal("add_shape", doc, async () => {
@@ -39,7 +40,7 @@ commands.add_shape = async (a) => {
       using.shape = shape;
       await play([make], "add_shape");
     } else {
-      let pts = a.points as number[][];
+      let pts = (a.points ?? []) as number[][];
       if (a.type === "line") {
         const [p, q] = pts;
         const len = Math.hypot(q[0] - p[0], q[1] - p[1]);
@@ -48,13 +49,19 @@ commands.add_shape = async (a) => {
         const ny = ((q[0] - p[0]) / len) * (a.width / 2);
         pts = [[p[0] + nx, p[1] + ny], [q[0] + nx, q[1] + ny], [q[0] - nx, q[1] - ny], [p[0] - nx, p[1] - ny]];
       }
-      const points = pts.map((p) => ({ _obj: "pathPoint", anchor: pointDesc(p) }));
-      const path = { _obj: "pathClass", pathComponents: [{ _obj: "pathComponent", shapeOperation: { _enum: "shapeOperation", _value: "xor" }, subpathListKey: [{ _obj: "subpathsList", closedSubpath: true, points }] }] };
+      const subs: Array<{ closed: boolean; points: number[][] }> = a.type === "path" ? a.subpaths : [{ closed: true, points: pts }];
+      const list = subs.map((u) => ({
+        _obj: "subpathsList",
+        closedSubpath: u.closed || filled,
+        points: u.points.map((p) => (p.length < 6 ? { _obj: "pathPoint", anchor: pointDesc(p) } : { _obj: "pathPoint", anchor: pointDesc(p), forward: pointDesc([p[2], p[3]]), backward: pointDesc([p[4], p[5]]), smooth: false })),
+      }));
+      // xor: a subpath inside another is a hole.
+      const path = { _obj: "pathClass", pathComponents: [{ _obj: "pathComponent", shapeOperation: { _enum: "shapeOperation", _value: "xor" }, subpathListKey: list }] };
       await play([{ _obj: "set", _target: [WORK_PATH], to: path }, make, { _obj: "delete", _target: [WORK_PATH] }], "add_shape");
     }
     const layer = doc.activeLayers[0];
     if (!layer || before.has(layer.id)) fail("PS_ERROR", "Photoshop did not make the shape layer.");
-    layer.name = a.name ?? { rect: "Rectangle", ellipse: "Ellipse", polygon: "Polygon", line: "Line" }[a.type as "rect"]; // the descriptor's name is ignored for shapes
+    layer.name = a.name ?? { rect: "Rectangle", ellipse: "Ellipse", polygon: "Polygon", line: "Line", path: "Path" }[a.type as "rect"]; // the descriptor's name is ignored for shapes
     if (a.opacity !== undefined) layer.opacity = a.opacity;
     if (a.blend !== undefined) layer.blendMode = constant("BlendMode", a.blend) as string;
     if (a.clip === true) layer.isClippingMask = true;

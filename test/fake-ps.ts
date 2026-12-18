@@ -331,7 +331,13 @@ export function fakePhotoshop() {
       return Math.min(need, Math.floor((frame!.h * px()) / size) * size);
     };
     const layoutBox = () => { staleBox = null; L.box = { l: frame!.x, t: frame!.y, w: frame!.w * px(), h: inked() }; };
+    /** Parts with their own look (live, 28.1): sizes in points, `to` counts the end mark after the last character. */
+    let parts: any[] | null = null;
+    const styleRanges = () => parts ?? [{ from: 0, to: contents.length + 1, textStyle: { fontPostScriptName: style.font, fontName: "x", size: { _unit: "pointsUnit", _value: (style.size as number) / px() }, impliedFontSize: { _value: 1 }, tracking: style.tracking ?? 0 } }];
     L.setTextKey = (to: Record<string, any>) => {
+      if (to.textStyleRange) {
+        parts = to.textStyleRange.map((r: any) => ({ ...r, textStyle: { ...r.textStyle, fontPostScriptName: state.fonts.includes(r.textStyle.fontPostScriptName) ? r.textStyle.fontPostScriptName : "MyriadPro-Regular" } }));
+      }
       if (to.warp) warp = to.warp;
       if (!to.textShape) return;
       const b = to.textShape[0].bounds;
@@ -340,8 +346,10 @@ export function fakePhotoshop() {
     };
     L.textKey = () => {
       const pct = (v: number) => ({ _unit: "percentUnit", _value: v * 100 });
-      if (!frame) return { warp, textShape: [{ char: { _enum: "char", _value: "paint" } }], boundingBox: { bottom: { _value: L.box.h / px() } } };
+      const common = { textKey: contents, textStyleRange: styleRanges() };
+      if (!frame) return { ...common, warp, textShape: [{ char: { _enum: "char", _value: "paint" } }], boundingBox: { bottom: { _value: L.box.h / px() } } };
       return {
+        ...common,
         warp,
         textClickPoint: { _obj: "paint", horizontal: pct(frame.x / doc.width), vertical: pct(frame.y / doc.height) },
         textShape: [{ char: { _enum: "char", _value: "box" }, bounds: { top: 0, left: 0, bottom: frame.h, right: frame.w } }],
@@ -448,6 +456,12 @@ export function fakePhotoshop() {
       state.saved.push({ path: entry.nativePath, format, asCopy, options });
     };
     d.saveAs = { png: save("png"), jpg: save("jpg"), psd: save("psd"), gif: save("gif") };
+    d.convertProfile = async (name: string, intent: unknown) => {
+      needModal("convertProfile");
+      isConst(CONSTANTS.Intent, intent, "Constants.Intent");
+      if (name === "Nope") throw new Error("The requested profile is not available");
+      state.calls.push("convertProfile " + name);
+    };
     d.save = async () => {
       needModal("save");
       if (!d.path) throw new Error("the Save dialog would open");
@@ -572,6 +586,7 @@ export function fakePhotoshop() {
   }
 
   let workPath: number[][] | null = null;
+  let lastPath: any[] | null = null;
   const tokens = new Map<string, string>();
   let tok = 0;
   const sizeOf = (path: string) => imageSize(readFileSync(path));
@@ -733,6 +748,7 @@ export function fakePhotoshop() {
             const L = layer({ name: sh || workPath ? "Rectangle 1" : d.using.name ?? kind, kind, box: lbox });
             L.descriptor = JSON.parse(JSON.stringify(d.using));
             L.vector = !!(sh || workPath);
+            if (workPath) L.subpaths = lastPath;
             if (d.using.group === true) L.isClippingMask = true;
             const at = doc.activeLayers[0] ? doc.layers.indexOf(doc.activeLayers[0]) : 0;
             doc.layers.splice(Math.max(0, at), 0, L);
@@ -746,6 +762,26 @@ export function fakePhotoshop() {
             if (!L) throw new Error("no such layer");
             if (d.axis?._enum !== "orientation" || !["horizontal", "vertical"].includes(d.axis._value)) throw new Error("bad flip axis");
             state.calls.push("flip " + d.axis._value);
+            out.push({});
+          } else if (d._obj === "Adobe Camera Raw Filter") {
+            needModal("camera raw");
+            const L = state.active!.activeLayers[0];
+            if (L.kind !== "pixel" && L.kind !== "smartObject") throw new Error("Camera Raw Filter is not currently available");
+            L.cameraRaw = { ...d };
+            out.push({});
+          } else if (d._obj === "convertMode") {
+            needModal("convertMode");
+            const doc = state.active!;
+            if (d.merge !== false || d.rasterize !== false) doc.layers = [doc.layers[doc.layers.length - 1]];
+            doc.mode = d.to._class;
+            out.push({});
+          } else if (d._obj === "save" && d.as) {
+            needModal("save");
+            state.calls.push(`batchPlay paths "_path":"${d.in._path}"`);
+            const to = tokens.get(d.in._path);
+            if (!to) throw new Error("invalid session token");
+            writeFileSync(to, Buffer.from(`fake ${d.as._obj} of ${state.active!.title}`));
+            state.saved.push({ path: to, format: d.as._obj, asCopy: d.copy, options: {} });
             out.push({});
           } else if (d._obj === "mergeLayersNew") {
             needModal("mergeLayersNew");
@@ -821,7 +857,8 @@ export function fakePhotoshop() {
             L.box = { l: Math.min(...xs), t: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
             out.push({});
           } else if (d._obj === "set" && d.to?._obj === "pathClass") {
-            workPath = d.to.pathComponents[0].subpathListKey[0].points.map((m: any) => [m.anchor.horizontal._value, m.anchor.vertical._value]);
+            lastPath = d.to.pathComponents[0].subpathListKey;
+            workPath = lastPath!.flatMap((s: any) => s.points.map((m: any) => [m.anchor.horizontal._value, m.anchor.vertical._value]));
             out.push({});
           } else if (d._obj === "delete" && d._target?.[0]._property === "workPath") {
             if (!workPath) throw new Error("no work path");
@@ -912,6 +949,9 @@ export function fakePhotoshop() {
       async putPixels(o: { documentID: number; layerID: number; imageData: { width: number; height: number; getData(): Promise<Uint8Array> }; targetBounds: { left: number; top: number } }) {
         needModal("putPixels");
         const L = state.docs.find((x) => x.id === o.documentID)!.layers.find((l) => l.id === o.layerID)!;
+        if (L.kind !== "pixel") throw new Error("putPixels needs a pixel layer");
+        (L.puts ??= []).push({ ...o, pixels: await o.imageData.getData() });
+        if ((o as any).replace === false) return;
         L.box = { l: o.targetBounds.left, t: o.targetBounds.top, w: o.imageData.width, h: o.imageData.height };
         L.pixels = await o.imageData.getData();
       },
@@ -981,6 +1021,7 @@ const CONSTANTS = {
   RasterizeType: enumOf("RasterizeType", ["ENTIRELAYER"]),
   TrimType: enumOf("TrimType", ["TRANSPARENT", "TOPLEFT", "BOTTOMRIGHT"]),
   SaveOptions: enumOf("SaveOptions", ["DONOTSAVECHANGES", "PROMPTTOSAVECHANGES", "SAVECHANGES"]),
+  Intent: enumOf("Intent", ["RELATIVECOLORIMETRIC"]),
   NoiseDistribution: enumOf("NoiseDistribution", ["GAUSSIAN", "UNIFORM"]),
 };
 
