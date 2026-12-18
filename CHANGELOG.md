@@ -1,9 +1,15 @@
 # Changelog
 
-## Unreleased
+## 0.6.0
 
-Server only: the plugin is unchanged, so no reload is needed.
+The plugin changed: reload it in UXP Developer Tools.
 
+- `preview` takes `bounds`: zoom in on a region instead of asking for a larger image.
+- `set_text` takes `box` (a paragraph that wraps in a frame, in px; lines that don't fit are reported as
+  `text_hidden` with the height they need, because Photoshop hides them silently) and `warp` (arc, flag, wave ...).
+- `comps`: save, update, apply, list and delete layer comps (versions of a design in one document).
+- `canvas` ops `save` (PSD / PSB / TIFF already on disk) and `close` (needs `document_id`; unsaved changes only with
+  `discard: true`). Neither can open a dialog.
 - `batch`: up to 50 tool calls in one, with `"$name.id"` / `"$1.id"` references, shared `defaults`, every step checked
   before any runs, and `preview` allowed as a step. A failed step stops it; `resume` sends only the fix, because the
   server keeps the other steps and results.

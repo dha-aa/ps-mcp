@@ -141,3 +141,32 @@ test("record_actions: user steps recorded, our own commands not, stop unsubscrib
   emit("make", {});
   assert.equal([...state.listeners.values()].reduce((n, set) => n + set.size, 0), 0, "all listeners removed");
 });
+
+test("set_text box: a frame in px whatever the resolution, kept when the size changes; hidden lines are reported", async () => {
+  const p = loadPlugin();
+  p.addDoc({ title: "D", width: 1000, height: 500, resolution: 144 });
+  const { set_text } = p.plugin.commands;
+  const words = "ten words ".repeat(6).trim();
+  const r = await set_text({ text: words, size: 20, box: [100, 50, 400, 250] });
+  assert.deepEqual(r.bounds.slice(0, 3), [100, 50, 400], "placed at the frame, not centred on the canvas");
+  assert.equal(r.text_hidden, undefined);
+  const big = await set_text({ layer_id: r.layer.id, size: 80 });
+  assert.equal(big.text_hidden.box_height, 200, "measured, then the real box is back");
+  assert.ok(big.text_hidden.text_height > 200);
+  const L = p.state.docs[0].layers.find((l) => l.id === r.layer.id)!;
+  assert.deepEqual(L.textKey().textShape[0].bounds, { top: 0, left: 0, bottom: 100, right: 150 }, "points at 144 ppi");
+  const ok = await set_text({ layer_id: r.layer.id, box: [100, 50, 900, 450] });
+  assert.equal(ok.text_hidden, undefined, "a bigger box fits");
+  await rejects(set_text({ text: "x", box: [0, 0, 10, 10], x: 5 }), "BAD_ARGS");
+  await rejects(set_text({ text: "x", box: [10, 0, 10, 10] }), "BAD_ARGS");
+});
+
+test("set_text warp: Photoshop's own style name, default bend, none clears it", async () => {
+  const { plugin, state } = docWith();
+  const r = await plugin.commands.set_text({ text: "Badge", size: 40, warp: { style: "shell_upper" }, x: 300, y: 200 });
+  const L = state.docs[0].layers.find((l) => l.id === r.layer.id)!;
+  assert.deepEqual([L.textKey().warp.warpStyle._value, L.textKey().warp.warpValue], ["warpShellUpper", 50]);
+  assert.ok(Math.abs((r.bounds[0] + r.bounds[2]) / 2 - 300) <= 0.5);
+  await plugin.commands.set_text({ layer_id: r.layer.id, warp: { style: "none" } });
+  assert.deepEqual([L.textKey().warp.warpStyle._value, L.textKey().warp.warpValue], ["warpNone", 0]);
+});

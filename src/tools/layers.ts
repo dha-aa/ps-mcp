@@ -58,16 +58,31 @@ export function registerLayerTools(r: ToolRegistry): void {
     {
       title: "Canvas",
       description:
-        "Changes the whole document: crop to bounds, resize_image (one side keeps the aspect ratio), resize_canvas (evenly on all sides), trim transparent edges, rotate (degrees), flatten (all layers into one).",
+        "Changes the whole document: crop to bounds, resize_image (one side keeps the aspect ratio), resize_canvas (evenly on all sides), trim transparent edges, rotate (degrees), flatten (all layers into one). save (to its own PSD / TIFF file) or close it (needs document_id; unsaved changes only with discard: true).",
     },
     z.strictObject({
       document_id: docId.optional(),
-      op: z.enum(["crop", "resize_image", "resize_canvas", "trim", "rotate", "flatten"]),
+      op: z.enum(["crop", "resize_image", "resize_canvas", "trim", "rotate", "flatten", "save", "close"]),
       bounds: z.tuple([z.number(), z.number(), z.number(), z.number()]).optional().describe("[left, top, right, bottom] for crop"),
       width: z.number().int().min(1).max(300000).optional(),
       height: z.number().int().min(1).max(300000).optional(),
       resolution: z.number().min(1).max(10000).optional(),
       angle: z.number().min(-360).max(360).optional(),
+      discard: z.boolean().optional().describe("close: lose unsaved changes"),
+    }),
+  );
+
+  r.bridged(
+    "comps",
+    {
+      title: "Layer comps",
+      description: "Layer comps: named versions of a design in one document. save records every layer's visibility, position and style under name (updates it if it exists); apply switches to it; list; delete.",
+    },
+    z.strictObject({
+      document_id: docId.optional(),
+      op: z.enum(["list", "save", "apply", "delete"]),
+      name: z.string().min(1).optional(),
+      comp_id: z.number().int().optional(),
     }),
   );
 

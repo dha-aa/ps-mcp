@@ -1,7 +1,28 @@
 // The whole document: canvas (crop, resize, trim, rotate, flatten) and history (list, undo, go to a state).
 
+/** Never prompts (a dialog would block Photoshop): unsaved changes are refused unless discard is passed. */
+async function closeDocument(doc: PsDocument, a: Args): Promise<unknown> {
+  if (a.document_id === undefined) fail("BAD_ARGS", "close needs document_id, so that the wrong document is never closed.", "get_document lists the open documents.");
+  const unsaved = !doc.saved;
+  if (unsaved && a.discard !== true) fail("BAD_ARGS", `"${doc.title}" has unsaved changes.`, "op save (or export as .psd with as_copy: false) first, or pass discard: true to lose them.");
+  const closed = { id: doc.id, title: doc.title };
+  await modal("close", null, () => doc.close(ps.constants.SaveOptions.DONOTSAVECHANGES));
+  return unsaved ? { closed, discarded_changes: true } : { closed };
+}
+
+async function saveDocument(doc: PsDocument): Promise<unknown> {
+  // Anything Photoshop can't save in place opens its Save dialog and blocks: only layered formats with a file.
+  if (!doc.path || !/\.(psd|psb|tiff?)$/i.test(doc.path)) {
+    fail("BAD_ARGS", `"${doc.title}" is not a PSD, PSB or TIFF file on disk, so Photoshop would open its Save dialog.`, "export to a .psd path with as_copy: false; after that, save works.");
+  }
+  await modal("save", null, () => doc.save());
+  return { saved: doc.path };
+}
+
 commands.canvas = async (a) => {
   const doc = findDoc(a.document_id);
+  if (a.op === "close") return closeDocument(doc, a);
+  if (a.op === "save") return saveDocument(doc);
   const before = { width: doc.width, height: doc.height };
   return modal("canvas " + a.op, doc, async () => {
     switch (a.op) {

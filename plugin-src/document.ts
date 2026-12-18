@@ -150,13 +150,18 @@ commands.batch_play = async (a) => {
 commands.preview = async (a) => {
   const doc = findDoc(a.document_id);
   const layer = a.layer_id !== undefined ? findLayer(doc, a.layer_id) : null;
-  const b = layer ? layer.bounds : { left: 0, top: 0, right: doc.width, bottom: doc.height };
+  const full = layer ? layer.bounds : { left: 0, top: 0, right: doc.width, bottom: doc.height };
+  // bounds: only that region, clipped to what there is, so small detail is readable without a large image.
+  const z = a.bounds as number[] | undefined;
+  const b = z ? { left: Math.max(full.left, z[0]), top: Math.max(full.top, z[1]), right: Math.min(full.right, z[2]), bottom: Math.min(full.bottom, z[3]) } : full;
+  if (z && (b.right <= b.left || b.bottom <= b.top)) fail("BAD_ARGS", `bounds [${z}] show nothing: the ${layer ? "layer" : "canvas"} is [${box(full)}].`);
   const w = b.right - b.left;
   const h = b.bottom - b.top;
   if (w <= 0 || h <= 0) fail("BAD_ARGS", `Layer ${a.layer_id} has no pixels to show.`);
   const k = Math.min(1, a.max_edge / Math.max(w, h));
   const opts: Record<string, unknown> = { documentID: doc.id, componentSize: 8, applyAlpha: true, colorSpace: "RGB" };
   if (layer) opts.layerID = layer.id;
+  if (z) opts.sourceBounds = { left: Math.round(b.left), top: Math.round(b.top), right: Math.round(b.right), bottom: Math.round(b.bottom) };
   if (k < 1) opts.targetSize = w >= h ? { width: Math.max(1, Math.round(w * k)) } : { height: Math.max(1, Math.round(h * k)) };
   return modal("preview", null, async () => {
     const px = await ps.imaging.getPixels(opts);
@@ -164,7 +169,7 @@ commands.preview = async (a) => {
       const data = await ps.imaging.encodeImageData({ imageData: px.imageData, base64: true });
       const out: Record<string, unknown> = { width: px.imageData.width, height: px.imageData.height, data };
       if (k < 1) out.scale = round(k * 100);
-      if (layer) out.bounds = box(px.sourceBounds);
+      if (layer || z) out.bounds = box(px.sourceBounds);
       return out;
     } finally {
       px.imageData.dispose();

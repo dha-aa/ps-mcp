@@ -18,7 +18,7 @@ export function registerEditTools(r: ToolRegistry): void {
     {
       title: "Set text",
       description:
-        "Creates a text layer (no layer_id) or edits one. Font is a PostScript name (find_fonts); size in px at 72 ppi. x,y place the centre of the text (new text: canvas centre). Line breaks with \\n. Returns the font actually used: a missing font is replaced by Photoshop.",
+        "Creates a text layer (no layer_id) or edits one. Font is a PostScript name (find_fonts); size in px at 72 ppi. x,y place the centre of the text (new text: canvas centre); box makes it a paragraph that wraps inside that frame, and text_hidden in the result means it does not fit. Line breaks with \\n. Returns the font actually used: a missing font is replaced by Photoshop.",
     },
     z.strictObject({
       document_id: docId.optional(),
@@ -30,6 +30,16 @@ export function registerEditTools(r: ToolRegistry): void {
       color: rgb.optional(),
       x: z.number().optional(),
       y: z.number().optional(),
+      box: z.tuple([z.number(), z.number(), z.number(), z.number()]).optional().describe("[left, top, right, bottom] px of a text box"),
+      warp: z
+        .strictObject({
+          style: z.enum(["none", "arc", "arc_lower", "arc_upper", "arch", "bulge", "shell_lower", "shell_upper", "flag", "wave", "fish", "rise", "fisheye", "inflate", "squeeze", "twist"]),
+          bend: z.number().min(-100).max(100).optional(),
+          horizontal: z.number().min(-100).max(100).optional(),
+          vertical: z.number().min(-100).max(100).optional(),
+        })
+        .optional()
+        .describe("Curved text: bend % (default 50, negative curves the other way), horizontal / vertical distortion %"),
       align: z.enum(["left", "center", "right"]).optional(),
       tracking: z.number().min(-1000).max(1000).optional().describe("1/1000 em"),
       leading: z.number().min(0).max(5000).optional().describe("Line spacing in px"),

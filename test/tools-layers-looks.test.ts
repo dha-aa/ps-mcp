@@ -317,3 +317,43 @@ test("set_style: adds effects, keeps the others, turns one off, clear turns off 
   assert.deepEqual(r4.effects, ["color_overlay"]);
   await rejects(plugin.commands.set_style({ layer_id: bg.id, stroke: {} }), "BAD_ARGS");
 });
+
+test("comps: save, update, apply, delete; unknown and ambiguous names are refused", async () => {
+  const { plugin, addDoc } = loadPlugin();
+  const d = addDoc({ title: "D", width: 400, height: 300 });
+  const { comps, layer_ops, set_layer } = plugin.commands;
+  await rejects(comps({ op: "save", name: "A" }), "BAD_ARGS"); // only a Background
+  const id = (await layer_ops({ op: "new_layer", name: "L" })).layer.id;
+  const a = await comps({ op: "save", name: "A" });
+  await set_layer({ layer_id: id, visible: false });
+  await comps({ op: "save", name: "B" });
+  await comps({ op: "apply", name: "A" });
+  assert.equal(d.layers.find((l) => l.id === id)!.visible, true);
+  await comps({ op: "apply", name: "B" });
+  assert.equal(d.layers.find((l) => l.id === id)!.visible, false);
+  assert.equal((await comps({ op: "save", name: "A" })).updated, true, "same name: updated, not doubled");
+  assert.equal((await comps({ op: "list" })).comps.length, 2);
+  const e = await rejects(comps({ op: "apply", name: "C" }), "NOT_FOUND");
+  assert.match(e.hint, /A \(\d+\), B/);
+  await d.layerComps.push({ id: 9999, name: "A" });
+  assert.match((await rejects(comps({ op: "delete", name: "A" }), "BAD_ARGS")).hint, /comp_id/);
+  await comps({ op: "delete", comp_id: a.comp.id });
+  assert.equal(d.layerComps.length, 2);
+});
+
+test("canvas close never loses changes unasked; save never opens a dialog", async () => {
+  const { plugin, addDoc, state } = loadPlugin();
+  const d = addDoc({ title: "D", width: 10, height: 10 }); // never saved
+  const psd = addDoc({ title: "P", width: 10, height: 10, path: "/x/p.psd" });
+  const jpg = addDoc({ title: "J", width: 10, height: 10, path: "/x/j.jpg" });
+  const { canvas } = plugin.commands;
+  await rejects(canvas({ op: "close" }), "BAD_ARGS");
+  await rejects(canvas({ op: "close", document_id: d.id }), "BAD_ARGS");
+  assert.equal(state.docs.length, 3);
+  assert.deepEqual(await canvas({ op: "close", document_id: d.id, discard: true }), { closed: { id: d.id, title: "D" }, discarded_changes: true });
+  await rejects(canvas({ op: "save", document_id: jpg.id }), "BAD_ARGS");
+  psd.saved = false;
+  assert.deepEqual(await canvas({ op: "save", document_id: psd.id }), { saved: "/x/p.psd" });
+  assert.deepEqual(await canvas({ op: "close", document_id: psd.id }), { closed: { id: psd.id, title: "P" } });
+  assert.deepEqual(state.docs.map((x) => x.title), ["J"]);
+});

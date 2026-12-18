@@ -13,18 +13,19 @@ export const TOOL_MAP: Array<[area: string, rows: Array<[tool: string, use: stri
     ["guide", "this map, signatures (tools) and recipes (topics)"],
     ["batch", "several steps in one call: the normal way to build"],
     ["get_document", "open documents and the active one's layers (ids, kinds, bounds)"],
-    ["preview", "see the document or one layer"],
+    ["preview", "see the document, one layer, or zoom in on a region"],
   ]],
   ["Documents", [
     ["create_document", "new document"],
     ["open_image", "an image file as its own document"],
     ["place_image", "an image as a layer, fitted to the canvas"],
-    ["canvas", "crop, resize, trim, rotate, flatten the document"],
+    ["canvas", "crop, resize, trim, rotate, flatten, save or close the document"],
+    ["comps", "versions of a design in one document (layer comps)"],
     ["export", "save PNG / JPEG / PSD / GIF"],
     ["history", "undo, redo, go to a state"],
   ]],
   ["Layers", [
-    ["set_text", "make or change a text layer"],
+    ["set_text", "make or change text: a line, a wrapping paragraph (box), curved (warp)"],
     ["find_fonts", "PostScript names for set_text (never guess one)"],
     ["add_fill", "solid or gradient layer, whole canvas or a shape (backgrounds, bars, cards, glows)"],
     ["set_layer", "move, scale, rotate, opacity, blend, clip, lock, order, rename"],
@@ -64,6 +65,14 @@ const HOWTO = {
 - A step failed: the server kept the rest. Send only the fix (or skip: true):
   batch {"resume":{"batch_id":"ab12cd34","step":{"tool":"set_text","args":{"text":"Pier 4","y":760}}}}
 - Results show the outcome (ids, bounds, font used): don't re-read to confirm. Text bounds tell you if it fits; change size or x,y from them without a preview.
+- Body text: box wraps it; text_hidden in the result means it does not fit:
+  set_text {"text":"Street food, vinyl and late trains. Every Friday until the last plate is gone.","size":40,"color":[1,1,1],"box":[140,900,940,1080],"align":"center"}
+- Curved text for badges:
+  set_text {"text":"EST. 2026","size":60,"warp":{"style":"arc","bend":35}}
+- Check small type with a zoom, not a bigger image:
+  preview {"bounds":[140,900,940,1080]}
+- Versions: change layers, save each as a comp, then export them all:
+  batch {"steps":[{"tool":"comps","args":{"op":"save","name":"Dark"}},{"tool":"set_layer","args":{"layer_id":3,"visible":false}},{"tool":"comps","args":{"op":"save","name":"Light"}},{"tool":"comps","args":{"op":"apply","name":"Dark"}},{"tool":"export","args":{"path":"/absolute/path/dark.png"}},{"tool":"comps","args":{"op":"apply","name":"Light"}},{"tool":"export","args":{"path":"/absolute/path/light.png"}}]}
 - New layers go above the last one made or changed; pass above to place one elsewhere.
 - Undo a whole batch: history undo with steps = the steps that changed something.`,
   photo: `- Cut out the subject (a mask, the pixels stay; unlock a locked layer first):

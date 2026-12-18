@@ -43,7 +43,22 @@ interface PsLayer {
   translate(x: number, y: number): Promise<void>;
 }
 
+interface PsLayerComp {
+  id: number;
+  name: string;
+  apply(): Promise<void>;
+  recapture(o: { visibility?: boolean; position?: boolean; appearance?: boolean }): Promise<void>;
+  remove(): Promise<void>;
+}
+
+interface PsLayerComps extends ArrayLike<PsLayerComp> {
+  add(o: { name?: string; visibility?: boolean; position?: boolean; appearance?: boolean }): Promise<PsLayerComp>;
+}
+
 interface PsDocument {
+  layerComps: PsLayerComps;
+  save(): Promise<void>;
+  close(saveOptions: unknown): Promise<void>;
   id: number;
   title: string;
   path: string;
@@ -133,6 +148,7 @@ interface PsConstants {
   ElementPlacement: Record<"PLACEBEFORE" | "PLACEAFTER" | "PLACEINSIDE" | "PLACEATBEGINNING" | "PLACEATEND", unknown>;
   RasterizeType: Record<"ENTIRELAYER", unknown>;
   TrimType: Record<"TRANSPARENT" | "TOPLEFT" | "BOTTOMRIGHT", unknown>;
+  SaveOptions: Record<"DONOTSAVECHANGES", unknown>;
   NoiseDistribution: Record<"GAUSSIAN" | "UNIFORM", unknown>;
 }
 

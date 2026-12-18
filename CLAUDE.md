@@ -20,7 +20,7 @@ npm run typecheck
   `src/suggest.ts` ("did you mean").
 - `src/tools/registry.ts` `ToolRegistry.bridged` / `.tool` (annotations, compact JSON, 25k cap, error format,
   `WithImages`). Tools by group in `src/tools/`: `document`, `actions`, `edit` (text, select, colours, export, record),
-  `layers` (set_layer, layer_ops, canvas, history), `looks` (filters, fills, adjustments, styles), `docs`; shared
+  `layers` (set_layer, layer_ops, canvas, comps, history), `looks` (filters, fills, adjustments, styles), `docs`; shared
   schemas in `schemas.ts`. `batch` runs any tool through `ToolRegistry.specs` (schema + handler), so new tools work in it
   without extra code; stopped batches are kept in memory for `resume`. MCP SDK **v2** (`@modelcontextprotocol/server`, `zod/v4`); every schema is a
   `z.strictObject` (a static test checks).
@@ -78,6 +78,9 @@ npm run typecheck
 - `createPixelLayer` / `createLayerGroup` put the new layer on top whatever is selected (`createTextLayer` and fill
   layers follow the selection): `layer_ops` moves it when `above` is given.
 - Photoshop 28.1 refuses to add a mask to a locked layer ("Make is not currently available"); 27.10 allowed it.
+- Text boxes and warps are set through the text layer's `textKey` (`setTextKey`, text.ts). A box's `textShape` bounds are
+  in POINTS (px * 72 / resolution) from `textClickPoint` (percent of the canvas). Lines that don't fit are hidden with
+  no error: `hiddenText` measures in a taller box. An unknown `warpStyle` (`warpFishEye`) silently becomes `warpNone`.
 - Selection bounds are clipped to the canvas.
 - `layer.allLocked` only takes effect on the SELECTED layer (otherwise silently nothing); a locked layer silently
   ignores opacity and is not rasterized; a filter on a smart object becomes a smart filter without an error.

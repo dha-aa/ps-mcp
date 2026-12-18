@@ -232,6 +232,45 @@ await step("uxp_docs: search and one section", async () => {
   ok(/Parameters/.test((await must("uxp_docs", { page: "ps-reference/classes/layer", section: "applyMotionBlur" })).text), "section");
 });
 
+await step("set_text box at 144 ppi: wraps in the frame, reports hidden lines, survives a size change; warp", async () => {
+  const d = (await must("create_document", { width: 800, height: 600, resolution: 144, name: "mcp-live text" })).document.id;
+  const words = "The quick brown fox jumps over the lazy dog again and again until the box is full of words";
+  const a = await must("set_text", { document_id: d, text: words, size: 40, box: [50, 60, 350, 460], align: "center", name: "Body" });
+  ok(a.bounds[0] >= 45 && a.bounds[2] <= 360 && a.bounds[1] >= 50 && a.bounds[3] > 300 && a.bounds[3] <= 460, "box " + a.bounds);
+  ok(!a.text_hidden, "fits but reported hidden: " + JSON.stringify(a.text_hidden));
+  const b = await must("set_text", { document_id: d, layer_id: a.layer.id, size: 80 });
+  ok(b.text_hidden && b.text_hidden.box_height === 400 && b.text_hidden.text_height > 400, "hidden lines not reported " + JSON.stringify(b));
+  ok(b.bounds[2] <= 360 && b.bounds[3] <= 470, "the real box was not put back " + b.bounds);
+  const flat = await must("set_text", { document_id: d, text: "CURVED", size: 60, x: 580, y: 200 });
+  const arc = await must("set_text", { document_id: d, layer_id: flat.layer.id, warp: { style: "arc", bend: 60 }, x: 580, y: 200 });
+  const h = (x: number[]) => x[3] - x[1];
+  ok(h(arc.bounds) > h(flat.bounds) * 1.3, `warp did nothing ${flat.bounds} -> ${arc.bounds}`);
+  ok(near(centre(arc.bounds), [580, 200], 1.5), "warped text not centred " + arc.bounds);
+  const z = await call("preview", { document_id: d, bounds: [50, 60, 350, 260], max_edge: 600 });
+  ok(near(z.json.bounds, [50, 60, 350, 260]) && z.json.width === 300, "zoom " + JSON.stringify(z.json));
+  ok((await must("canvas", { op: "close", document_id: d, discard: true })).discarded_changes, "close");
+});
+await step("comps switch versions; save and close without a dialog", async () => {
+  const d = (await must("create_document", { width: 300, height: 200, name: "mcp-live comps" })).document.id;
+  const l = (await must("add_fill", { document_id: d, type: "solid", color: [1, 0, 0], name: "Red" })).layer.id;
+  const at = async () => (await must("sample_colors", { document_id: d, points: [[10, 10]] })).points[0].hex.toLowerCase();
+  await must("comps", { document_id: d, op: "save", name: "On" });
+  await must("set_layer", { document_id: d, layer_id: l, visible: false });
+  await must("comps", { document_id: d, op: "save", name: "Off" });
+  await must("comps", { document_id: d, op: "apply", name: "On" });
+  ok(/ff0000|fe0000/.test(await at()), "On: " + (await at()));
+  await must("comps", { document_id: d, op: "apply", name: "Off" });
+  ok(/ffffff/.test(await at()), "Off: " + (await at()));
+  await must("comps", { document_id: d, op: "delete", name: "Off" });
+  ok((await must("comps", { document_id: d, op: "list" })).comps.length === 1, "delete");
+  ok((await call("canvas", { op: "close", document_id: d })).json.error?.code === "BAD_ARGS", "closed with unsaved changes");
+  ok((await call("canvas", { op: "save", document_id: d })).json.error?.code === "BAD_ARGS", "save without a file");
+  await must("export", { document_id: d, path: join(dir, "comps.psd"), as_copy: false, overwrite: true });
+  await must("set_layer", { document_id: d, layer_id: l, visible: true });
+  ok(/comps\.psd$/.test((await must("canvas", { op: "save", document_id: d })).saved), "save");
+  ok(!(await must("canvas", { op: "close", document_id: d })).discarded_changes, "saved, so nothing to discard");
+  ok(!((await must("get_document")).documents ?? []).some((x: Json) => x.id === d), "still open");
+});
 await step("batch: the guide's recipes build a poster in one call; a failed step resumes with only the fix", async () => {
   const steps = [
     { tool: "create_document", as: "doc", args: { width: 1080, height: 1350, name: "mcp-live batch" } },

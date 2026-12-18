@@ -285,6 +285,7 @@ export function fakePhotoshop() {
     // Live (PS 27.10): after a size or contents change the reported bounds stay stale until the layer moves.
     // The real box keeps its left / top (point text grows from its origin).
     const resize = () => {
+      if (frame) return layoutBox();
       const c = L.box;
       const n = textBox(contents, style.size as number, 0, 0);
       const fresh = { l: c.l, t: c.t, w: n.w, h: n.h };
@@ -300,6 +301,33 @@ export function fakePhotoshop() {
         return { left: staleBox.l, top: staleBox.t, right: staleBox.l + staleBox.w, bottom: staleBox.t + staleBox.h };
       },
     });
+    /** Live (PS 28.1): a text box is a frame in POINTS from textClickPoint; lines that don't fit are hidden, silently. */
+    let frame: { x: number; y: number; w: number; h: number } | null = null;
+    let warp: unknown = { _obj: "warp", warpStyle: { _enum: "warpStyle", _value: "warpNone" }, warpValue: 0 };
+    const px = () => doc.resolution / 72;
+    const inked = () => {
+      const size = style.size as number;
+      const need = Math.ceil((contents.length * size * 0.55) / (frame!.w * px())) * size;
+      return Math.min(need, Math.floor((frame!.h * px()) / size) * size);
+    };
+    const layoutBox = () => { staleBox = null; L.box = { l: frame!.x, t: frame!.y, w: frame!.w * px(), h: inked() }; };
+    L.setTextKey = (to: Record<string, any>) => {
+      if (to.warp) warp = to.warp;
+      if (!to.textShape) return;
+      const b = to.textShape[0].bounds;
+      frame = { x: (to.textClickPoint.horizontal._value / 100) * doc.width, y: (to.textClickPoint.vertical._value / 100) * doc.height, w: b.right - b.left, h: b.bottom - b.top };
+      layoutBox();
+    };
+    L.textKey = () => {
+      const pct = (v: number) => ({ _unit: "percentUnit", _value: v * 100 });
+      if (!frame) return { warp, textShape: [{ char: { _enum: "char", _value: "paint" } }], boundingBox: { bottom: { _value: L.box.h / px() } } };
+      return {
+        warp,
+        textClickPoint: { _obj: "paint", horizontal: pct(frame.x / doc.width), vertical: pct(frame.y / doc.height) },
+        textShape: [{ char: { _enum: "char", _value: "box" }, bounds: { top: 0, left: 0, bottom: frame.h, right: frame.w } }],
+        boundingBox: { bottom: { _value: inked() / px() } },
+      };
+    };
     const realTranslate = L.translate;
     L.translate = async (dx: number, dy: number) => {
       staleBox = null;
@@ -397,6 +425,34 @@ export function fakePhotoshop() {
       state.saved.push({ path: entry.nativePath, format, asCopy, options });
     };
     d.saveAs = { png: save("png"), jpg: save("jpg"), psd: save("psd"), gif: save("gif") };
+    d.save = async () => {
+      needModal("save");
+      if (!d.path) throw new Error("the Save dialog would open");
+      d.saved = true;
+      state.calls.push("save " + d.path);
+    };
+    d.close = async (o: unknown) => {
+      needModal("close");
+      isConst(CONSTANTS.SaveOptions, o, "Constants.SaveOptions");
+      state.docs.splice(state.docs.indexOf(d), 1);
+      if (state.active === d) state.active = state.docs[0] ?? null;
+    };
+    const snap = () => d.layers.map((l) => ({ l, visible: l.visible, opacity: l.opacity, box: { ...l.box } }));
+    d.layerComps = Object.assign([] as any[], {
+      add: async (o: { name: string }) => {
+        needModal("layerComps.add");
+        let kept = snap();
+        const c = {
+          id: nextId++,
+          name: o.name,
+          apply: async () => { needModal("comp.apply"); for (const k of kept) { k.l.visible = k.visible; k.l.box = { ...k.box }; } },
+          recapture: async () => { needModal("comp.recapture"); kept = snap(); },
+          remove: async () => { needModal("comp.remove"); d.layerComps.splice(d.layerComps.indexOf(c), 1); },
+        };
+        d.layerComps.push(c);
+        return c;
+      },
+    });
     const docOp = (name: string, fn: (...a: any[]) => void) => async (...a: any[]) => {
       needModal(name);
       state.calls.push(name + " " + JSON.stringify(a.filter((x) => typeof x !== "object" || Array.isArray(x) || (x && "left" in x))));
@@ -661,6 +717,14 @@ export function fakePhotoshop() {
             if (!b) throw new Error("Make is not currently available");
             doc.masks[doc.activeLayers[0].id] = [b.left, b.top, b.right, b.bottom];
             out.push({ ...d });
+          } else if (d._obj === "set" && d.to?._obj === "textLayer") {
+            needModal("set textLayer");
+            const L = state.active!.activeLayers[0];
+            if (L.kind !== "text") throw new Error("the selected layer is not text");
+            L.setTextKey(JSON.parse(JSON.stringify(d.to)));
+            out.push({});
+          } else if (d._obj === "get" && d._target[0]._property === "textKey") {
+            out.push({ textKey: state.docs.flatMap((x) => x.layers).find((x) => x.id === d._target[1]._id)!.textKey() });
           } else if (d._obj === "get") {
             const id = d._target[0]._id;
             const L = state.docs.flatMap((x) => x.layers).find((x) => x.id === id);
@@ -684,11 +748,11 @@ export function fakePhotoshop() {
       },
     },
     imaging: {
-      async getPixels(o: { documentID: number; layerID?: number; targetSize?: { width?: number; height?: number } }) {
+      async getPixels(o: { documentID: number; layerID?: number; sourceBounds?: { left: number; top: number; right: number; bottom: number }; targetSize?: { width?: number; height?: number } }) {
         state.calls.push("getPixels " + JSON.stringify(o));
         const doc = state.docs.find((d) => d.id === o.documentID)!;
         const L = o.layerID !== undefined ? doc.layers.find((l) => l.id === o.layerID)! : null;
-        const b = L ? L.bounds : { left: 0, top: 0, right: doc.width, bottom: doc.height };
+        const b = o.sourceBounds ?? (L ? L.bounds : { left: 0, top: 0, right: doc.width, bottom: doc.height });
         const w = b.right - b.left;
         const h = b.bottom - b.top;
         let k = 1;
@@ -776,6 +840,7 @@ const CONSTANTS = {
   ElementPlacement: enumOf("ElementPlacement", ["PLACEBEFORE", "PLACEAFTER", "PLACEINSIDE", "PLACEATBEGINNING", "PLACEATEND"]),
   RasterizeType: enumOf("RasterizeType", ["ENTIRELAYER"]),
   TrimType: enumOf("TrimType", ["TRANSPARENT", "TOPLEFT", "BOTTOMRIGHT"]),
+  SaveOptions: enumOf("SaveOptions", ["DONOTSAVECHANGES", "PROMPTTOSAVECHANGES", "SAVECHANGES"]),
   NoiseDistribution: enumOf("NoiseDistribution", ["GAUSSIAN", "UNIFORM"]),
 };
 
