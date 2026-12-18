@@ -2,7 +2,7 @@
 // Needs Photoshop with the plugin loaded and its panel open. Creates documents named "mcp-live*"; closes none.
 // Every tool gets a step that checks what Photoshop really did (read back, not just "no error"). --record also
 // checks record_actions: it asks you to do one thing in Photoshop by hand.
-import { mkdirSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/client";
@@ -118,7 +118,10 @@ await step("select: shapes and modes, subject into a mask, a layer's pixels, non
   // Photoshop clips the selection's bounds to the canvas (top -5 -> 0).
   const e = (await must("select", { document_id: doc, shape: "ellipse", bounds: [200, 0, 300, 50], mode: "add", expand: 5 })).selection;
   ok(near(e, [5, 0, 305, 125], 2), "ellipse add + expand " + JSON.stringify(e));
+  // Photoshop 28.1 refuses a mask on a locked layer (27.10 made it).
+  await must("set_layer", { document_id: doc, layer_id: photo, locked: false });
   const m = await must("select", { document_id: doc, shape: "subject", layer_id: photo, mask_layer_id: photo });
+  await must("set_layer", { document_id: doc, layer_id: photo, locked: true });
   ok(m.mask_on === photo, JSON.stringify(m));
   ok((await must("select", { document_id: doc, shape: "layer", layer_id: text })).selection, "layer pixels");
   ok((await must("select", { document_id: doc, shape: "none" })).selection === null, "none");
@@ -227,6 +230,28 @@ await step("batch_play: a sandboxed save through a session token", async () => {
 await step("uxp_docs: search and one section", async () => {
   ok((await must("uxp_docs", { query: "applyGaussianBlur", limit: 2 })).hits[0].section === "applyGaussianBlur", "search");
   ok(/Parameters/.test((await must("uxp_docs", { page: "ps-reference/classes/layer", section: "applyMotionBlur" })).text), "section");
+});
+
+await step("batch: the guide's recipes build a poster in one call; a failed step resumes with only the fix", async () => {
+  const steps = [
+    { tool: "create_document", as: "doc", args: { width: 1080, height: 1350, name: "mcp-live batch" } },
+    { tool: "add_fill", args: { document_id: "$doc.id", type: "gradient", colors: [{ color: [0.05, 0.07, 0.16] }, { color: [0.16, 0.1, 0.35] }], angle: 60, name: "BG" } },
+    { tool: "add_fill", args: { document_id: "$doc.id", type: "solid", color: [0.4, 0.3, 1], shape: "ellipse", bounds: [200, 100, 900, 800], feather: 180, blend: "screen", opacity: 60, name: "Light" } },
+    { tool: "set_text", as: "title", args: { document_id: "$doc.id", text: "Night Market", size: 150, color: [1, 1, 1], x: 540, y: 520, name: "Title" } },
+    { tool: "set_style", args: { document_id: "$doc.id", layer_id: "$title.id", gradient_overlay: { colors: [{ color: [1, 0.9, 0.5] }, { color: [0.7, 0.4, 0.1] }], angle: 90 }, bevel: { style: "inner", technique: "chisel", size: 8, depth: 200 }, drop_shadow: { color: [0.25, 0.12, 0.02], size: 0, spread: 100, distance: 14, opacity: 100 } } },
+    { tool: "add_fill", as: "grain", args: { document_id: "$doc.id", type: "solid", color: [0.5, 0.5, 0.5], blend: "overlay", opacity: 25, name: "Grain" } },
+    { tool: "apply_filter", args: { document_id: "$doc.id", layer_id: "$grain.id", filter: "add_noise", amount: 12, distribution: "gaussian", monochromatic: true, rasterize: true } },
+    { tool: "set_layer", args: { document_id: "$doc.id", layer_id: 999999, name: "x" } },
+    { tool: "preview", args: { document_id: "$doc.id" } },
+  ];
+  const stop = await call("batch", { steps });
+  ok(stop.isError && stop.json.ran === 7, JSON.stringify(stop.json));
+  const r = await call("batch", { resume: { batch_id: stop.json.batch_id, step: { tool: "set_layer", args: { document_id: "$doc.id", layer_id: "$title.id", y: 600 } } } });
+  ok(!r.isError && r.content.some((c) => c.type === "image"), JSON.stringify(r.json));
+  const b = r.json.results[0].bounds;
+  ok(Math.abs(centre(b)[1] - 600) <= 1, "title not at y 600: " + b);
+  ok((await names(stop.json.results[0].document.id)).slice(0, 4).join() === "Grain,Title,Light,BG", "layer order");
+  writeFileSync(join(dir, "batch.jpg"), Buffer.from(r.content.find((c) => c.type === "image").data, "base64"));
 });
 
 if (process.argv.includes("--record")) {

@@ -45,11 +45,13 @@ After changing `plugin-src/`, run `npm run build` and press **Reload** in UXP De
 
 | Group | Tool | What it does |
 |---|---|---|
+| Start | `guide` | Map of every tool, recipes by topic, and any tool's exact arguments in one line. Needs no Photoshop. |
+| | `batch` | Up to 50 tool calls in one, using earlier results (`"$title.id"`); checked before running, resumable after an error. |
 | Documents | `get_document` | Open documents, and one document's size, mode and layer tree (ids, kinds, bounds). Defaults left out. |
 | | `create_document` | New RGB document (width, height, resolution, white / black / transparent). |
 | | `open_image` | Open an image file (or base64 data) as its own document. |
 | | `place_image` | Place an image as a smart-object layer: `fit` contain / cover / stretch / none, centre `x,y`, `name`, `opacity`, `locked`. |
-| | `preview` | JPEG of the document or one layer, shrunk to `max_edge`, to compare with a reference. |
+| | `preview` | JPEG of the document or one layer, shrunk to `max_edge` (default 768), to compare with a reference. |
 | | `export` | Save as PNG / JPEG / PSD / GIF (sandboxed path, no overwrite unless asked, waits for the file). |
 | Text | `set_text` | Create or edit text: font, size, colour, alignment, tracking, leading, caps, centre. Reports a substituted font. |
 | | `find_fonts` | Installed fonts and their PostScript names. |
@@ -104,7 +106,8 @@ npm run package     # dist/photoshop-mcp-<version>.ccx
 - `test/e2e.test.ts`: the built server over stdio with a real MCP client, plus the real plugin over a real
   WebSocket: sandboxing (also inside `batch_play` descriptors), base64 uploads, timeouts, disconnects, bad tokens,
   two servers, stale bridge files, outdated plugin builds, the error format.
-- `test/docs.test.ts` (`uxp_docs` against a local stand-in for GitHub), `slim.test.ts`, `registry.test.ts`,
+- `test/batch.test.ts` (batch through the built server and plugin), `guide.test.ts` (every example in the guide
+  passes the real schemas), `docs.test.ts` (`uxp_docs` against a local stand-in for GitHub), `slim.test.ts`, `registry.test.ts`,
   `static.test.ts`. CI (`.github/workflows/test.yml`) runs the typecheck, the tests and the package.
 
 ## Security

@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+Server only: the plugin is unchanged, so no reload is needed.
+
+- `batch`: up to 50 tool calls in one, with `"$name.id"` / `"$1.id"` references, shared `defaults`, every step checked
+  before any runs, and `preview` allowed as a step. A failed step stops it; `resume` sends only the fix, because the
+  server keeps the other steps and results.
+- `guide` (needs no Photoshop): a map of every tool, recipes whose examples are checked against the schemas, and any
+  tool's arguments as a signature generated from its schema, enough to call it through `batch`.
+- Server instructions: call `guide` first, work in batches, don't re-read results, and design rules.
+- `preview` defaults to 768 px (was 1024): about 44% fewer image tokens.
+- The advertised schemas lose more noise (types implied by enums, array minimums, `set_style`'s repeated blend lists);
+  fractional numbers in results are rounded to 6 digits.
+- A wrong argument name gets "did you mean layer_id?".
+- Live suite: masks an unlocked layer (Photoshop 28.1 refuses one on a locked layer).
+
 ## 0.5.6
 
 - `set_style` gets `bevel` (style, technique, size, depth, angle, altitude, colours) and `gradient_overlay`: metal

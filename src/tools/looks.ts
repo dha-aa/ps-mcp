@@ -1,5 +1,6 @@
 // Looks: apply_filter, add_fill, add_adjustment, set_style.
 import * as z from "zod/v4";
+import { BRIEF } from "../slim.ts";
 import type { ToolRegistry } from "./registry.ts";
 import { BLEND_MODES, docId, rgb, stops } from "./schemas.ts";
 
@@ -95,7 +96,7 @@ export function registerLookTools(r: ToolRegistry): void {
     }),
   );
 
-  const effectBlend = z.enum(["normal", "multiply", "screen", "overlay", "soft_light", "color_dodge", "linear_dodge"]);
+  const effectBlend = z.enum(["normal", "multiply", "screen", "overlay", "soft_light", "color_dodge", "linear_dodge"]).meta({ [BRIEF]: true });
   const effect = (extra: z.ZodRawShape) =>
     z.union([z.literal(false), z.strictObject({ color: rgb.optional(), opacity: z.number().min(0).max(100).optional(), blend: effectBlend.optional(), ...extra })]).optional();
   const size = z.number().min(0).max(250).optional();
@@ -104,7 +105,7 @@ export function registerLookTools(r: ToolRegistry): void {
     {
       title: "Set style",
       description:
-        "Sets layer effects (layer styles), keeping the others: stroke, drop_shadow, outer_glow, inner_glow, color_overlay, bevel, gradient_overlay. false turns one off; clear: true turns off every effect not given. Sizes in px, angles in degrees, spread %. Metal type: gradient_overlay + bevel + a drop_shadow with size 0, spread 100 as a solid extrusion.",
+        "Sets layer effects (layer styles), keeping the others: stroke, drop_shadow, outer_glow, inner_glow, color_overlay, bevel, gradient_overlay. false turns one off; clear: true turns off every effect not given. Sizes in px, angles in degrees, spread %; blend normal, multiply, screen, overlay, soft_light, color_dodge or linear_dodge. Metal type: gradient_overlay + bevel + a drop_shadow with size 0, spread 100 as a solid extrusion.",
     },
     z.strictObject({
       document_id: docId.optional(),
@@ -123,7 +124,7 @@ export function registerLookTools(r: ToolRegistry): void {
         })])
         .optional(),
       gradient_overlay: z
-        .union([z.literal(false), z.strictObject({ colors: stops, angle: z.number().optional(), gradient: z.enum(["linear", "radial", "angle", "reflected", "diamond"]).optional(), scale: z.number().min(10).max(150).optional(), opacity: z.number().min(0).max(100).optional(), blend: z.enum(["normal", "multiply", "screen", "overlay", "soft_light", "color_dodge", "linear_dodge"]).optional() })])
+        .union([z.literal(false), z.strictObject({ colors: stops, angle: z.number().optional(), gradient: z.enum(["linear", "radial", "angle", "reflected", "diamond"]).optional(), scale: z.number().min(10).max(150).optional(), opacity: z.number().min(0).max(100).optional(), blend: effectBlend.optional() })])
         .optional(),
       clear: z.boolean().optional(),
     }),

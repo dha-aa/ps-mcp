@@ -15,11 +15,14 @@ npm run typecheck
 - `src/index.ts` entry · `src/server.ts` `createServer(bridge)` + `SERVER_INSTRUCTIONS` · `src/config.ts` env vars ·
   `src/errors.ts` `PsToolError` · `src/bridge.ts` `WsBridge` (listens, writes the bridge file, pending map, timeouts
   send `cancel`, warns when the plugin build differs from `plugin/js/build.json`) · `src/sandbox.ts` ·
-  `src/images.ts` (path or base64 -> file + size) · `src/palette.ts` (k-means) · `src/docs.ts` (UXP docs cache/search).
+  `src/images.ts` (path or base64 -> file + size) · `src/palette.ts` (k-means) · `src/docs.ts` (UXP docs cache/search) ·
+  `src/guide.ts` (what `guide` serves: `TOOL_MAP`, recipes, `signature()` from the schemas, `DESIGN_RULES`) ·
+  `src/suggest.ts` ("did you mean").
 - `src/tools/registry.ts` `ToolRegistry.bridged` / `.tool` (annotations, compact JSON, 25k cap, error format,
   `WithImages`). Tools by group in `src/tools/`: `document`, `actions`, `edit` (text, select, colours, export, record),
   `layers` (set_layer, layer_ops, canvas, history), `looks` (filters, fills, adjustments, styles), `docs`; shared
-  schemas in `schemas.ts`. MCP SDK **v2** (`@modelcontextprotocol/server`, `zod/v4`); every schema is a
+  schemas in `schemas.ts`. `batch` runs any tool through `ToolRegistry.specs` (schema + handler), so new tools work in it
+  without extra code; stopped batches are kept in memory for `resume`. MCP SDK **v2** (`@modelcontextprotocol/server`, `zod/v4`); every schema is a
   `z.strictObject` (a static test checks).
 - `plugin-src/*.ts` the plugin: script files with no imports, compiled to `build/plugin/` and joined in `MODULES`
   order (`scripts/build-plugin.ts`, which also stamps `PLUGIN_BUILD`) into `plugin/js/main.js`. `core.ts` first
@@ -30,13 +33,13 @@ npm run typecheck
   BAD_ARGS; it wraps the SDK's tools/list and tools/call handlers (`adaptToolHandlers`).
 - Tests: `test/tools-document.test.ts`, `tools-edit.test.ts`, `tools-layers-looks.test.ts` (commands in a vm via
   `test/plugin-harness.ts`), `e2e.test.ts` (built server over stdio + real plugin over WebSocket), `docs.test.ts`,
-  `slim.test.ts`, `registry.test.ts`, `static.test.ts`. Real Photoshop: `npm run live` (`test/live.ts`, every tool,
+  `batch.test.ts`, `guide.test.ts`, `slim.test.ts`, `registry.test.ts`, `static.test.ts`. Real Photoshop: `npm run live` (`test/live.ts`, every tool,
   with read-backs) and `scripts/call.ts` (ad-hoc steps). `npm run check-api` checks `env.d.ts` against the docs.
 
 ## Rules
 
 - Adding a tool: a schema in `src/tools/`, a command of the same name in `plugin-src/`, tests, `EXPECTED_TOOLS` in
-  `test/e2e.test.ts`, a step in `test/live.ts`, the README table and a CHANGELOG line.
+  `test/e2e.test.ts`, a step in `test/live.ts`, `TOOL_MAP` in `src/guide.ts`, the README table and a CHANGELOG line.
 - Watch the token cost: `npm test` prints the size of tools/list. Share schemas (`src/tools/schemas.ts`), keep
   descriptions short, never repeat in a description what the schema says.
 - Every batchPlay goes through `play(descriptors, what)`; every Photoshop change goes through `modal(name, doc, fn)` (executeAsModal + one history step, rolled back on
@@ -74,6 +77,7 @@ npm run typecheck
   from: `history` activates its document first, or undo would act on another document.
 - `createPixelLayer` / `createLayerGroup` put the new layer on top whatever is selected (`createTextLayer` and fill
   layers follow the selection): `layer_ops` moves it when `above` is given.
+- Photoshop 28.1 refuses to add a mask to a locked layer ("Make is not currently available"); 27.10 allowed it.
 - Selection bounds are clipped to the canvas.
 - `layer.allLocked` only takes effect on the SELECTED layer (otherwise silently nothing); a locked layer silently
   ignores opacity and is not rasterized; a filter on a smart object becomes a smart filter without an error.

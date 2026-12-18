@@ -3,26 +3,33 @@ import { McpServer } from "@modelcontextprotocol/server";
 import type { Bridge } from "./bridge.ts";
 import { VERSION } from "./config.ts";
 import { adaptToolHandlers } from "./slim.ts";
+import { DESIGN_RULES } from "./guide.ts";
 import { registerActionTools } from "./tools/actions.ts";
+import { registerBatchTool } from "./tools/batch.ts";
 import { registerDocsTools } from "./tools/docs.ts";
 import { registerDocumentTools } from "./tools/document.ts";
 import { registerEditTools } from "./tools/edit.ts";
+import { registerGuideTool } from "./tools/guide.ts";
 import { registerLayerTools } from "./tools/layers.ts";
 import { registerLookTools } from "./tools/looks.ts";
 import { ToolRegistry } from "./tools/registry.ts";
 
+/** Claude Code shows a model at most 4,096 characters of this (test/guide.test.ts checks the length). */
 export const SERVER_INSTRUCTIONS = `Controls a live Adobe Photoshop through its MCP panel (Plugins > Photoshop MCP).
-Start with get_document: it lists open documents and the active one's layer tree (ids, kinds, bounds). document_id defaults to the active document.
-Stacking: a new layer goes above the selected layer, which is the last one made or changed (moving a layer down
-keeps it selected); pass above: <layer id> to place it, and check the order in get_document.
-Units: pixels, x right and y down from the canvas's top-left; opacity 0-100; colours [r,g,b] 0-1. Layers and documents by numeric id.
-Reference images: an image shown in the chat does not reach this server. Use its file path (place_image / open_image path), or pass base64 bytes as data. To recreate a reference: open_image it or create_document at its size, place it as a locked layer at low opacity to build over, then compare with preview often.
-Errors are {error:{code,message,hint}}: follow the hint.`;
+First call guide with topics ["map","build"] (no Photoshop needed): which tool does each job, with checked examples; guide tools: [names] gives exact arguments. Then get_document: open documents and the active one's layers (ids, kinds, bounds).
+Work fast: put steps in one batch ("$title.id" uses an earlier step's result) ending with a preview; make independent calls together. Results already show the outcome (ids, bounds, font used), so don't re-read to confirm.
+Units: pixels, x right and y down from the canvas's top-left; opacity 0-100; colours [r,g,b] 0-1. Layers and documents by numeric id; document_id defaults to the active document. Unknown arguments are rejected. Results leave out defaults.
+Stacking: a new layer goes above the selected layer, which is the last one made or changed (moving a layer down keeps it selected); pass above: <layer id> to place it.
+An image shown in the chat does not reach this server: use its file path (or base64 data). To recreate one, read guide topic reference.
+${DESIGN_RULES}
+Errors are {error:{code,message,hint}}: follow the hint. batch_play is a last resort, only for what no tool covers.`;
 
 export function createServer(bridge: Bridge): { server: McpServer; tools: string[] } {
   const server = new McpServer({ name: "photoshop-mcp", version: VERSION }, { instructions: SERVER_INSTRUCTIONS });
-  adaptToolHandlers(server);
   const r = new ToolRegistry(server, bridge);
+  adaptToolHandlers(server, (tool) => Object.keys(r.specs.get(tool)?.schema.shape ?? {}));
+  registerGuideTool(r);
+  registerBatchTool(r);
   registerDocumentTools(r);
   registerActionTools(r);
   registerEditTools(r);

@@ -1,7 +1,7 @@
 // The advertised tool list is slimmed (zod still validates the full schemas) and SDK validation errors use our format.
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
-import { adaptCallResult, slimSchema, slimToolList } from "../src/slim.ts";
+import { adaptCallResult, BRIEF, slimSchema, slimToolList } from "../src/slim.ts";
 
 test("slimSchema drops what carries no information and collapses tuples and long enums", () => {
   const s = slimSchema({
@@ -29,7 +29,9 @@ test("slimSchema drops what carries no information and collapses tuples and long
   assert.deepEqual(s.properties.off, { const: false });
   assert.equal(s.properties.blend.enum, undefined);
   assert.match(String(s.properties.blend.description), /one of 20 names, e\.g\. m0, m1/);
-  assert.deepEqual(s.properties.shape.enum, ["rect", "ellipse"], "short enums stay");
+  assert.deepEqual(s.properties.shape, { enum: ["rect", "ellipse"] }, "short enums stay, without the type they imply");
+  assert.deepEqual(slimSchema({ type: "array", minItems: 1, items: { type: "string", enum: ["a"], [BRIEF]: true } }), { type: "array", items: { type: "string" } });
+  assert.deepEqual(slimSchema({ type: "object", propertyNames: { type: "string" }, additionalProperties: {} }), { type: "object" });
 });
 
 test("slimToolList keeps the tool and drops the duplicated annotation title", () => {
@@ -46,6 +48,8 @@ test("adaptCallResult turns the SDK's validation text into BAD_ARGS and leaves o
   assert.equal(e.code, "BAD_ARGS");
   assert.equal(e.message, 'Invalid arguments for set_layer: opacity: Too big; (arguments): Unrecognized key: "x"');
   assert.ok(e.hint);
+  const key = (adaptCallResult(sdk, () => ["xy", "opacity"]) as { content: Array<{ text: string }> }).content[0].text;
+  assert.match(key, /did you mean xy\?/);
   const plain = adaptCallResult({ isError: true, content: [{ type: "text", text: "Input validation error: Invalid arguments for tool x: bad thing" }] }) as { content: Array<{ text: string }> };
   assert.equal(JSON.parse(plain.content[0].text).error.message, "Invalid arguments for x: bad thing");
   const ours = { isError: true, content: [{ type: "text", text: '{"error":{"code":"NOT_FOUND","message":"m"}}' }] };

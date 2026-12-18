@@ -99,14 +99,14 @@ export function registerDocumentTools(r: ToolRegistry): void {
     {
       title: "Preview",
       description:
-        "A JPEG of a document as composited (or of one layer alone), to check the work or compare it with a reference. Costs tokens: keep max_edge small unless detail matters.",
+        "A JPEG of a document as composited (or of one layer alone), to check the work or compare it with a reference. Costs about width x height / 750 tokens: keep the default unless small detail matters; layer_id shows one layer closer.",
       readOnly: true,
       idempotent: true,
     },
     z.strictObject({
       document_id: docId.optional(),
       layer_id: z.number().int().optional().describe("Show only this layer"),
-      max_edge: z.number().int().min(64).max(2048).default(1024).describe("Longest side of the image in px"),
+      max_edge: z.number().int().min(64).max(2048).default(768).describe("Longest side of the image in px"),
     }),
     async (a, signal) => {
       const r2 = (await r.call("preview", a, signal)) as { data: string; width: number; height: number; [k: string]: unknown };
