@@ -36,10 +36,18 @@ commands.apply_filter = async (a) => {
   if (!f) fail("BAD_ARGS", `Unknown filter ${a.filter}.`, "Valid: " + Object.keys(FILTERS).join(", "));
   const missing = f.need.filter((k) => a[k] === undefined);
   if (missing.length) fail("BAD_ARGS", `${a.filter} needs ${missing.join(", ")}.`);
-  if (layer.kind !== "pixel" && a.rasterize !== true) {
-    fail("BAD_ARGS", `Layer ${layer.id} is a ${layer.kind} layer; filters need pixels.`, "Pass rasterize: true to rasterize it first (smart object / text become pixels).");
+  if (a.smart === true && layer.isBackgroundLayer) fail("BAD_ARGS", "The Background can't be a smart object.", "Duplicate it first (layer_ops duplicate).");
+  if (layer.kind !== "pixel" && a.rasterize !== true && a.smart !== true) {
+    fail("BAD_ARGS", `Layer ${layer.id} is a ${layer.kind} layer; filters need pixels.`, "Pass smart: true to keep it editable (a smart filter), or rasterize: true to turn it into pixels.");
   }
   return modal("apply_filter", doc, async () => {
+    if (a.smart === true) {
+      selectLayer(doc, layer);
+      if (layer.kind !== "smartObject") await play([{ _obj: "newPlacedLayer" }], "apply_filter");
+      const so = doc.activeLayers[0];
+      await so[f.method as `apply${string}`](...f.args(a));
+      return { layer: layerBrief(so), filter: a.filter, smart: true };
+    }
     // On a smart object Photoshop would make a smart filter without a word: rasterize first and check it worked.
     if (layer.kind !== "pixel") await rasterizeChecked(doc, layer);
     else selectLayer(doc, layer);
@@ -131,6 +139,21 @@ const ADJUSTMENTS: Record<string, (a: Args) => object> = {
   }),
   photo_filter: (a) => ({ _obj: "photoFilter", color: rgbDesc(a.color ?? [0.93, 0.54, 0.13]), density: a.density ?? 25, preserveLuminosity: true }),
   gradient_map: (a) => ({ _obj: "gradientMapClass", gradient: (gradientDesc({ colors: a.colors ?? [{ color: [0, 0, 0] }, { color: [1, 1, 1] }] }, "Map") as { gradient: object }).gradient, dither: false, reverse: false }),
+  color_balance: (a) => ({ _obj: "colorBalance", shadowLevels: a.shadows ?? [0, 0, 0], midtoneLevels: a.midtones ?? [0, 0, 0], highlightLevels: a.highlights ?? [0, 0, 0], preserveLuminosity: true }),
+  exposure: (a) => ({ _obj: "exposure", presetKind: { _enum: "presetKindType", _value: "presetKindCustom" }, exposure: a.exposure ?? 0, offset: a.offset ?? 0, gammaCorrection: a.gamma ?? 1 }),
+  channel_mixer: (a) => {
+    // Every channel is sent: one left out becomes 0 and removes that colour from the image (seen live).
+    const row = (m: number[]) => ({ _obj: "channelMatrix", red: pctDesc(m[0]), grain: pctDesc(m[1]), blue: pctDesc(m[2]), constant: pctDesc(m[3] ?? 0) });
+    const mix = a.mix ?? {};
+    return { _obj: "channelMixer", presetKind: { _enum: "presetKindType", _value: "presetKindCustom" }, monochromatic: false, red: row(mix.red ?? [100, 0, 0]), grain: row(mix.green ?? [0, 100, 0]), blue: row(mix.blue ?? [0, 0, 100]) };
+  },
+  selective_color: (a) => ({
+    _obj: "selectiveColor", presetKind: { _enum: "presetKindType", _value: "presetKindCustom" }, method: { _enum: "correctionMethod", _value: "relative" },
+    colorCorrection: Object.keys(a.corrections ?? {}).map((k) => {
+      const [c, m, y, b] = a.corrections[k];
+      return { _obj: "colorCorrection", colors: { _enum: "colors", _value: k }, cyan: pctDesc(c), magenta: pctDesc(m), yellowColor: pctDesc(y), black: pctDesc(b) };
+    }),
+  }),
   invert: () => ({ _obj: "invert" }),
   posterize: (a) => ({ _obj: "posterization", levels: a.levels ?? 4 }),
   threshold: (a) => ({ _obj: "thresholdClassEvent", level: a.level ?? 128 }),

@@ -6,13 +6,19 @@ import { BLEND_MODES, docId, rgb, stops } from "./schemas.ts";
 
 const above = z.number().int().optional().describe("Put the new layer above this one (default: above the selected layer)");
 
+const p100 = z.number().min(-100).max(100);
+const p200 = z.number().min(-200).max(200);
+const balance = z.tuple([p100, p100, p100]);
+const channel = z.tuple([p200, p200, p200]);
+const cmyk = z.tuple([p100, p100, p100, p100]);
+
 export function registerLookTools(r: ToolRegistry): void {
   r.bridged(
     "apply_filter",
     {
       title: "Apply filter",
       description:
-        "Runs a filter on a pixel layer (rasterize: true converts a smart object / text first). Parameters by filter: gaussian_blur radius; motion_blur angle, distance; add_noise amount (%), distribution, monochromatic; high_pass radius; unsharp_mask amount (%), radius, threshold; median / minimum / maximum radius; dust_and_scratches radius, threshold; twirl angle; pinch amount (-100..100); offset horizontal, vertical; sharpen, clouds, despeckle none.",
+        "Runs a filter on a pixel layer (smart: true instead keeps the layer editable, as a smart filter; rasterize: true converts a smart object / text first). Parameters by filter: gaussian_blur radius; motion_blur angle, distance; add_noise amount (%), distribution, monochromatic; high_pass radius; unsharp_mask amount (%), radius, threshold; median / minimum / maximum radius; dust_and_scratches radius, threshold; twirl angle; pinch amount (-100..100); offset horizontal, vertical; sharpen, clouds, despeckle none.",
     },
     z.strictObject({
       document_id: docId.optional(),
@@ -28,6 +34,7 @@ export function registerLookTools(r: ToolRegistry): void {
       horizontal: z.number().optional(),
       vertical: z.number().optional(),
       rasterize: z.boolean().optional(),
+      smart: z.boolean().optional(),
     }),
   );
 
@@ -36,7 +43,7 @@ export function registerLookTools(r: ToolRegistry): void {
     {
       title: "Add fill",
       description:
-        "Adds a solid or gradient fill layer, full canvas or shaped (rect / ellipse / polygon: the shape becomes its mask). Gradients: linear / radial / angle / reflected / diamond, angle in degrees (90 = bottom to top), scale %, center [x,y] px. clip: clip to the layer below.",
+        "Adds a solid or gradient fill layer, full canvas or shaped (rect / ellipse / polygon: the shape becomes its mask, so feather makes glows; crisp shapes: add_shape). Gradients: linear / radial / angle / reflected / diamond, angle in degrees (90 = bottom to top), scale %, center [x,y] px. clip: clip to the layer below.",
       destructive: false,
     },
     z.strictObject({
@@ -65,12 +72,12 @@ export function registerLookTools(r: ToolRegistry): void {
     {
       title: "Add adjustment",
       description:
-        "Adds an adjustment layer (clip: true affects only the layer below). Parameters by type: brightness_contrast brightness, contrast (-100..100); hue_saturation hue, saturation, lightness, colorize; vibrance vibrance, saturation; black_white tint; levels input [black, white], gamma, output; curves points [[in,out]...] 0-255; photo_filter color, density; gradient_map colors; posterize levels; threshold level; invert.",
+        "Adds an adjustment layer (clip: true affects only the layer below). Parameters by type: brightness_contrast brightness, contrast (-100..100); hue_saturation hue, saturation, lightness, colorize; vibrance vibrance, saturation; black_white tint; levels input [black, white], gamma, output; curves points [[in,out]...] 0-255; photo_filter color, density; gradient_map colors; posterize levels; threshold level; invert; color_balance shadows, midtones, highlights [cyan-red, magenta-green, yellow-blue] -100..100; exposure exposure (stops), offset, gamma; channel_mixer mix; selective_color corrections {reds: [c,m,y,k]} %.",
       destructive: false,
     },
     z.strictObject({
       document_id: docId.optional(),
-      type: z.enum(["brightness_contrast", "hue_saturation", "vibrance", "black_white", "levels", "curves", "photo_filter", "gradient_map", "invert", "posterize", "threshold"]),
+      type: z.enum(["brightness_contrast", "hue_saturation", "vibrance", "black_white", "levels", "curves", "photo_filter", "gradient_map", "invert", "posterize", "threshold", "color_balance", "exposure", "channel_mixer", "selective_color"]),
       brightness: z.number().min(-150).max(150).optional(),
       contrast: z.number().min(-50).max(100).optional(),
       hue: z.number().min(-180).max(180).optional(),
@@ -88,6 +95,13 @@ export function registerLookTools(r: ToolRegistry): void {
       colors: stops.optional(),
       levels: z.number().int().min(2).max(255).optional(),
       level: z.number().int().min(1).max(255).optional(),
+      shadows: balance.optional(),
+      midtones: balance.optional(),
+      highlights: balance.optional(),
+      exposure: z.number().min(-20).max(20).optional(),
+      offset: z.number().min(-0.5).max(0.5).optional(),
+      mix: z.strictObject({ red: channel.optional(), green: channel.optional(), blue: channel.optional() }).optional().describe("Each output channel as % of [red, green, blue]; one left out stays as it is"),
+      corrections: z.strictObject(Object.fromEntries(["reds", "yellows", "greens", "cyans", "blues", "magentas", "whites", "neutrals", "blacks"].map((k) => [k, cmyk.optional()]))).optional(),
       name: z.string().min(1).optional(),
       opacity: z.number().min(0).max(100).optional(),
       blend: z.enum(BLEND_MODES).optional(),

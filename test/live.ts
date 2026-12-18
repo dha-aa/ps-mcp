@@ -280,6 +280,87 @@ await step("comps switch versions; save and close without a dialog", async () =>
   ok(!(await must("canvas", { op: "close", document_id: d })).discarded_changes, "saved, so nothing to discard");
   ok(!((await must("get_document")).documents ?? []).some((x: Json) => x.id === d), "still open");
 });
+await step("mask and paint: gradient fade, invert, hide, erase, colour, remove; read back from the pixels", async () => {
+  const d = (await must("create_document", { width: 600, height: 400, name: "mcp-live retouch" })).document.id;
+  const at = async (...points: number[][]) => ((await must("sample_colors", { document_id: d, points })).points as Json[]).map((p) => p.rgb as number[]);
+  const red = (c: number[]) => c[0] > 0.9 && c[1] < 0.1;
+  const white = (c: number[]) => c.every((v) => v > 0.95);
+  const l = (await must("layer_ops", { document_id: d, op: "new_layer", name: "Px" })).layer.id;
+  await must("paint", { document_id: d, layer_id: l, op: "paint", area: "rect", bounds: [0, 0, 600, 400], color: [1, 0, 0] });
+  ok((await at([300, 200])).every(red), "paint rect");
+  await must("mask", { document_id: d, layer_id: l, op: "gradient", from: [0, 200], to: [600, 200] });
+  let [a, b, c] = await at([5, 200], [300, 200], [595, 200]);
+  ok(red(a) && white(c) && b[1] > 0.25 && b[1] < 0.75, "gradient mask " + JSON.stringify([a, b, c]));
+  await must("mask", { document_id: d, layer_id: l, op: "invert" });
+  [a, c] = await at([5, 200], [595, 200]);
+  ok(white(a) && red(c), "invert " + JSON.stringify([a, c]));
+  await must("mask", { document_id: d, layer_id: l, op: "set", enabled: false, feather: 4 });
+  ok((await at([5, 200])).every(red), "disabled mask");
+  await must("mask", { document_id: d, layer_id: l, op: "delete" });
+  await must("paint", { document_id: d, layer_id: l, op: "hide", area: "stroke", points: [[100, 100], [300, 100]], size: 40, feather: 2 });
+  let s = await at([100, 100], [200, 100], [300, 100], [200, 140], [350, 100]);
+  ok(s.slice(0, 3).every(white) && s.slice(3).every(red), "hide stroke " + JSON.stringify(s));
+  await must("paint", { document_id: d, layer_id: l, op: "reveal", area: "ellipse", bounds: [80, 80, 120, 120] });
+  ok(red((await at([100, 100]))[0]) && white((await at([200, 100]))[0]), "reveal");
+  // After painting on the mask, painting must hit the pixels again.
+  await must("paint", { document_id: d, layer_id: l, op: "paint", area: "rect", bounds: [400, 300, 440, 340], color: [0, 0, 1] });
+  ok((await at([420, 320]))[0][2] > 0.9, "paint after mask work");
+  await must("paint", { document_id: d, layer_id: l, op: "remove", area: "rect", bounds: [390, 290, 450, 350] });
+  ok(red((await at([420, 320]))[0]), "remove: the blue square is still there");
+  await must("paint", { document_id: d, layer_id: l, op: "erase", area: "rect", bounds: [500, 0, 600, 100] });
+  ok(white((await at([550, 50]))[0]), "erase");
+  await must("mask", { document_id: d, layer_id: l, op: "apply" });
+  ok((await call("mask", { document_id: d, layer_id: l, op: "invert" })).json.error?.code === "BAD_ARGS", "mask still there after apply");
+  await must("select", { document_id: d, shape: "color", color: [1, 0, 0], fuzziness: 30 });
+  await must("add_adjustment", { document_id: d, type: "hue_saturation", hue: 120 });
+  const h = (await at([300, 250], [550, 50]));
+  ok(h[0][1] > 0.8 && h[0][0] < 0.2 && white(h[1]), "colour selection as a mask " + JSON.stringify(h));
+  await must("canvas", { op: "close", document_id: d, discard: true });
+});
+await step("add_shape, align, corners, Blend If, skew, smart objects, smart filter, colour adjustments", async () => {
+  const d = (await must("create_document", { width: 800, height: 600, name: "mcp-live layout" })).document.id;
+  const at = async (...points: number[][]) => ((await must("sample_colors", { document_id: d, points })).points as Json[]).map((p) => p.rgb as number[]);
+  const white = (c: number[]) => c.every((v) => v > 0.95);
+  const mk = async (bounds: number[], name: string) => (await must("add_shape", { document_id: d, type: "rect", bounds, radius: 30, color: [1, 0, 0], name })).layer;
+  const A = await mk([50, 50, 150, 150], "A");
+  ok(A.name === "A" && near(A.bounds, [50, 50, 150, 150]), JSON.stringify(A));
+  ok(white((await at([52, 52]))[0]) && (await at([100, 100]))[0][1] < 0.1, "rounded corner");
+  const B = await mk([300, 200, 450, 300], "B");
+  const C = await mk([600, 400, 700, 450], "C");
+  const r = (await must("align", { document_id: d, layer_ids: [A.id, B.id, C.id], distribute: "horizontal", gap: 25, y: "middle" })).layers;
+  ok(near(r[0].bounds, [200, 250, 300, 350]) && near(r[1].bounds, [325, 250, 475, 350]) && near(r[2].bounds, [500, 275, 600, 325]), "align " + JSON.stringify(r));
+  const t = (await must("add_shape", { document_id: d, type: "polygon", points: [[100, 400], [200, 400], [150, 500]], stroke: { color: [0, 0, 1], width: 10 }, name: "Tri" })).layer;
+  ok(t.name === "Tri" && white((await at([150, 440]))[0]), "outlined polygon");
+  const line = (await must("add_shape", { document_id: d, type: "line", points: [[400, 500], [700, 500]], width: 10, color: [0, 0.6, 0] })).layer;
+  ok(near(line.bounds, [400, 495, 700, 505]), "line " + line.bounds);
+  await must("set_layer", { document_id: d, layer_id: t.id, skew: [20, 0] });
+
+  const p = (await must("place_image", { document_id: d, path: ref, fit: "none", name: "Shot" })).layer.id;
+  ok((await call("set_layer", { document_id: d, layer_id: p, corners: [[100, 100], [500, 160], [460, 400], [140, 480]] })).json.error?.code === "BAD_ARGS", "corners on a smart object");
+  const f = await must("set_layer", { document_id: d, layer_id: p, corners: [[100, 100], [500, 160], [460, 400], [140, 480]], rasterize: true });
+  ok(near(f.bounds, [100, 100, 500, 480], 2), "corners " + f.bounds);
+
+  const q = (await must("add_fill", { document_id: d, type: "gradient", colors: [{ color: [0, 0, 0] }, { color: [1, 1, 1] }], angle: 0, name: "Ramp" })).layer.id;
+  const under = (await must("add_fill", { document_id: d, type: "solid", color: [1, 0, 1], name: "Under" })).layer.id;
+  await must("set_layer", { document_id: d, layer_id: under, below: q });
+  await must("set_layer", { document_id: d, layer_id: q, blend_if: { this: [100, 110, 255, 255] } });
+  const bi = await at([40, 20], [760, 20]);
+  ok(bi[0][0] > 0.9 && bi[0][1] < 0.1 && bi[0][2] > 0.9 && bi[1][1] > 0.85, "Blend If " + JSON.stringify(bi));
+
+  const s = (await must("layer_ops", { document_id: d, op: "smart_object", layer_ids: [A.id, B.id], name: "Cards" })).layer;
+  ok(s.kind === "smartObject" && s.name === "Cards", JSON.stringify(s));
+  const rep = (await must("layer_ops", { document_id: d, op: "replace_contents", layer_ids: [s.id], path: ref })).layers[0];
+  ok(rep.kind === "smartObject", "replace " + JSON.stringify(rep));
+  const sf = await must("apply_filter", { document_id: d, layer_id: rep.id, filter: "gaussian_blur", radius: 5, smart: true });
+  ok(sf.layer.kind === "smartObject", "smart filter " + JSON.stringify(sf));
+  for (const [args, key] of [[{ type: "color_balance", midtones: [20, 0, -30] }, "colorBalance"], [{ type: "exposure", exposure: 0.5 }, "exposure"], [{ type: "selective_color", corrections: { blues: [10, 0, -20, 0] } }, "selectiveColor"], [{ type: "channel_mixer", mix: { red: [80, 20, 0] } }, "channelMixer"]] as const) {
+    const id = (await must("add_adjustment", { document_id: d, ...args })).layer.id;
+    const got = await stored(d, id);
+    ok(got._obj === key, key + " " + JSON.stringify(got));
+    if (key === "channelMixer") ok(got.grain.grain._value === 100 && got.red.red._value === 80, "channel mixer lost a channel");
+  }
+  await must("canvas", { op: "close", document_id: d, discard: true });
+});
 await step("batch: the guide's recipes build a poster in one call; a failed step resumes with only the fix", async () => {
   const steps = [
     { tool: "create_document", as: "doc", args: { width: 1080, height: 1350, name: "mcp-live batch" } },

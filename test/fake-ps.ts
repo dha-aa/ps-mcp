@@ -79,6 +79,8 @@ export interface FakeState {
   listeners: Map<string, Set<(e: string, d: unknown) => void>>;
   /** Pixels of the last encoded preview. */
   encoded: Uint8Array | null;
+  /** The channel painting acts on: "RGB" (the layer) or "mask". */
+  channel: string;
   saved: Array<{ path: string; format: string; asCopy: boolean; options: unknown }>;
 }
 
@@ -99,6 +101,7 @@ export function fakePhotoshop() {
     fonts: ["MyriadPro-Regular", "Impact", "ArialMT"],
     listeners: new Map(),
     encoded: null,
+    channel: "RGB",
     saved: [],
   };
   const needModal = (what: string) => {
@@ -165,6 +168,8 @@ export function fakePhotoshop() {
       },
       async translate(dx: number, dy: number) {
         needModal("translate");
+        // Live (PS 28.1): a vector shape that isn't the selected layer silently stays where it is.
+        if (L.vector && docOf(L).activeLayers[0] !== L) return;
         if (state.failOn === "translate") throw new Error("translate failed");
         state.calls.push(`translate ${dx.toFixed(2)} ${dy.toFixed(2)}`);
         L.box = { ...L.box, l: L.box.l + dx, t: L.box.t + dy };
@@ -176,6 +181,10 @@ export function fakePhotoshop() {
         needModal("rotate");
         state.calls.push(`rotate ${angle}`);
         if (Math.abs(angle) % 180 === 90) L.box = { l: L.box.l, t: L.box.t, w: L.box.h, h: L.box.w };
+      },
+      async skew(h: number, v: number) {
+        needModal("skew");
+        state.calls.push(`skew ${h} ${v}`);
       },
       async flip() {
         throw new Error("Cannot read properties of undefined (FlipAxis)");
@@ -551,6 +560,7 @@ export function fakePhotoshop() {
     return d;
   }
 
+  let workPath: number[][] | null = null;
   const tokens = new Map<string, string>();
   let tok = 0;
   const sizeOf = (path: string) => imageSize(readFileSync(path));
@@ -682,8 +692,17 @@ export function fakePhotoshop() {
             const doc = state.active!;
             const t = d.using.type._obj as string;
             const kind = t === "solidColorLayer" ? "solidColor" : t === "gradientLayer" ? "gradientFill" : t;
-            const L = layer({ name: d.using.name ?? kind, kind, box: { l: 0, t: 0, w: doc.width, h: doc.height } });
+            let lbox: Box = { l: 0, t: 0, w: doc.width, h: doc.height };
+            const sh = d.using.shape;
+            if (sh) lbox = { l: sh.left._value, t: sh.top._value, w: sh.right._value - sh.left._value, h: sh.bottom._value - sh.top._value };
+            else if (workPath) {
+              const xs = workPath.map((m) => m[0]), ys = workPath.map((m) => m[1]);
+              lbox = { l: Math.min(...xs), t: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
+            }
+            // Live: a shape's name in the descriptor is ignored.
+            const L = layer({ name: sh || workPath ? "Rectangle 1" : d.using.name ?? kind, kind, box: lbox });
             L.descriptor = JSON.parse(JSON.stringify(d.using));
+            L.vector = !!(sh || workPath);
             if (d.using.group === true) L.isClippingMask = true;
             const at = doc.activeLayers[0] ? doc.layers.indexOf(doc.activeLayers[0]) : 0;
             doc.layers.splice(Math.max(0, at), 0, L);
@@ -712,6 +731,69 @@ export function fakePhotoshop() {
             const L = state.docs.flatMap((x) => x.layers).find((x) => x.id === d._target[1]._id);
             if (!L) throw new Error("no such layer");
             L.effects = JSON.parse(JSON.stringify(d.to));
+            out.push({});
+          } else if (d._obj === "make" && d.at?._value === "mask" && d.using._value !== "revealSelection") {
+            needModal("make mask");
+            const doc = state.active!;
+            const L = doc.activeLayers[0];
+            if (doc.masks[L.id] || L.allLocked) throw new Error("Make is not currently available"); // live: 28.1 refuses a locked layer
+            doc.masks[L.id] = [0, 0, doc.width, doc.height];
+            (L.maskLog ??= []).push(d.using._value);
+            out.push({});
+          } else if (d._obj === "get" && d._target[0]._property === "hasUserMask") {
+            const doc = state.active!;
+            out.push({ hasUserMask: !!doc.masks[d._target[1]._id] });
+          } else if (d._obj === "delete" && d._target?.[0]._value === "mask") {
+            const doc = state.active!;
+            delete doc.masks[doc.activeLayers[0].id];
+            out.push({});
+          } else if (d._obj === "select" && d._target[0]._ref === "channel") {
+            needModal("select channel");
+            const doc = state.active!;
+            if (d._target[0]._value === "mask" && !doc.masks[doc.activeLayers[0].id]) throw new Error("Select is not currently available");
+            state.channel = d._target[0]._value;
+            out.push({});
+          } else if (d._obj === "fill" || d._obj === "invert" || (d._obj === "gradientClassEvent" && d.from) || (d._obj === "delete" && !d._target)) {
+            needModal(d._obj);
+            const doc = state.active!;
+            const L = doc.activeLayers[0];
+            if (state.channel !== "mask" && L.kind !== "pixel") throw new Error(`${d._obj} is not currently available`);
+            const b = doc.selection.bounds;
+            (L.edits ??= []).push({ on: state.channel, op: d._obj, using: d.using?._value, opacity: d.opacity?._value, color: d.color, at: b ? [b.left, b.top, b.right, b.bottom] : null, d: JSON.parse(JSON.stringify(d)) });
+            out.push({});
+          } else if (d._obj === "colorRange") {
+            needModal("colorRange");
+            const doc = state.active!;
+            if (doc.activeLayers[0].kind !== "pixel") throw new Error('The command "Color Range" is not currently available.'); // live
+            state.calls.push("colorRange " + [d.minimum.luminance, d.minimum.a, d.minimum.b].map((v: number) => Math.round(v)).join(","));
+            doc.selection._box = [10, 10, 60, 60];
+            out.push({});
+          } else if (d._obj === "newPlacedLayer") {
+            needModal("newPlacedLayer");
+            const doc = state.active!;
+            const ls = doc.activeLayers;
+            const S = layer({ name: ls[0].name, kind: "smartObject", box: { ...ls[0].box } });
+            doc.layers.splice(doc.layers.indexOf(ls[0]), 0, S);
+            doc.layers = doc.layers.filter((x) => !ls.includes(x));
+            doc.activeLayers = [S];
+            out.push({});
+          } else if (d._obj === "placedLayerReplaceContents") {
+            state.active!.activeLayers[0].contents = tokens.get(d.null._path);
+            out.push({});
+          } else if (d._obj === "transform" && d.warp) {
+            const L = state.active!.activeLayers[0];
+            L.meshOn = L.kind;
+            const pts = d.warp.customEnvelopeWarp.meshPoints.map((m: any) => [m.horizontal._value, m.vertical._value]);
+            L.mesh = pts;
+            const xs = pts.map((m: number[]) => m[0]), ys = pts.map((m: number[]) => m[1]);
+            L.box = { l: Math.min(...xs), t: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
+            out.push({});
+          } else if (d._obj === "set" && d.to?._obj === "pathClass") {
+            workPath = d.to.pathComponents[0].subpathListKey[0].points.map((m: any) => [m.anchor.horizontal._value, m.anchor.vertical._value]);
+            out.push({});
+          } else if (d._obj === "delete" && d._target?.[0]._property === "workPath") {
+            if (!workPath) throw new Error("no work path");
+            workPath = null;
             out.push({});
           } else if (d._obj === "make" && d.at && d.at._value === "mask") {
             needModal("make mask");

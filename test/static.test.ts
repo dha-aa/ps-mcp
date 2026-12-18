@@ -12,5 +12,5 @@ test("one version in package.json, the plugin manifest and the plugin code", () 
 });
 
 test("every server schema is strict (unknown keys rejected)", () => {
-  for (const f of ["src/tools/document.ts", "src/tools/actions.ts", "src/tools/edit.ts", "src/tools/layers.ts", "src/tools/looks.ts", "src/tools/schemas.ts", "src/tools/docs.ts", "src/tools/batch.ts", "src/tools/guide.ts"]) assert.doesNotMatch(read(f), /\bz\.object\(/, f);
+  for (const f of ["src/tools/document.ts", "src/tools/actions.ts", "src/tools/edit.ts", "src/tools/layers.ts", "src/tools/looks.ts", "src/tools/schemas.ts", "src/tools/docs.ts", "src/tools/batch.ts", "src/tools/guide.ts", "src/tools/retouch.ts"]) assert.doesNotMatch(read(f), /\bz\.object\(/, f);
 });

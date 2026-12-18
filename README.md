@@ -12,7 +12,7 @@ writes `~/.photoshop-mcp/bridges/<pid>.json` (port + token, mode 0600). The plug
 connects to every server it finds, so several Claude sessions can share one Photoshop. Commands run one at a time,
 because Photoshop has one modal state. Every change runs in `executeAsModal` as one history step (one undo).
 
-Status: **0.6.0.** Needs Photoshop 26.9+ (tested on 28.1). Tested against a fake Photoshop (`npm test`) that models
+Status: **0.7.0.** Needs Photoshop 26.9+ (tested on 28.1). Tested against a fake Photoshop (`npm test`) that models
 every quirk found live, and against real Photoshop with `npm run live`. Changes: `CHANGELOG.md`.
 
 ## Setup
@@ -55,16 +55,20 @@ After changing `plugin-src/`, run `npm run build` and press **Reload** in UXP De
 | | `export` | Save as PNG / JPEG / PSD / GIF (sandboxed path, no overwrite unless asked, waits for the file). |
 | Text | `set_text` | Create or edit text: font, size, colour, alignment, tracking, leading, caps, centre; wrapping text boxes (`box`) and curved text (`warp`). Reports a substituted font and text that does not fit. |
 | | `find_fonts` | Installed fonts and their PostScript names. |
-| Selection | `select` | Rect / ellipse / polygon / all / none / inverse / subject / a layer's pixels; add / subtract / intersect; expand, contract, smooth, feather; make a layer mask from it. |
+| Selection | `select` | Rect / ellipse / polygon / all / none / inverse / subject / sky / a colour / a layer's pixels; add / subtract / intersect; expand, contract, smooth, feather; make a layer mask from it. |
+| | `mask` | Add, gradient fade, invert, density, feather, switch, apply or delete a layer's mask. |
+| | `paint` | Brush stroke or area: colour, erase, hide / reveal on the mask, remove an object. |
 | Colour | `sample_colors` | Colours at points and a palette of the main colours with their share. |
-| Layers | `set_layer` | Name, visibility, opacity, fill, blend mode, lock, clipping; move, scale, rotate, flip about the centre; stacking order. |
-| | `layer_ops` | New layer / group, duplicate, delete, group, merge, rasterize. |
+| Layers | `set_layer` | Name, visibility, opacity, fill, blend mode, lock, clipping; Blend If; move, scale, rotate, skew, flip about the centre; perspective fit to 4 corners; stacking order. |
+| | `layer_ops` | New layer / group, duplicate, delete, group, merge, rasterize, make a smart object, replace its image. |
+| | `align` | Align on the canvas or each other, space evenly or by a fixed gap. |
+| | `add_shape` | Vector rectangles (rounded), ellipses, polygons, lines; solid, gradient, outlined. |
 | Document | `canvas` | Crop, resize image (aspect kept), resize canvas, trim, rotate, flatten, save, close (never loses changes unasked). |
 | | `comps` | Layer comps: save, apply, list, delete versions of a design in one document. |
 | | `history` | List states, undo / redo, go to a state. |
 | Looks | `apply_filter` | Gaussian / motion blur, noise, high pass, unsharp mask, sharpen, median, dust & scratches, min / max, twirl, pinch, offset, clouds, despeckle. |
 | | `add_fill` | Solid or gradient fill layer, full canvas or shaped (rect / ellipse / polygon becomes its mask). |
-| | `add_adjustment` | Brightness / contrast, hue / saturation, vibrance, black & white, levels, curves, photo filter, gradient map, invert, posterize, threshold. |
+| | `add_adjustment` | Brightness / contrast, hue / saturation, vibrance, black & white, levels, curves, photo filter, gradient map, invert, posterize, threshold, colour balance, exposure, channel mixer, selective colour. |
 | | `set_style` | Stroke, drop shadow, outer / inner glow, colour overlay; keeps the other effects. |
 | Anything else | `batch_play` | Photoshop action descriptors, as one undo step. |
 | | `record_actions` | Record what the user does by hand, as descriptors to replay with `batch_play`. |
@@ -101,7 +105,7 @@ npm run check-api   # the Photoshop API the plugin declares, against Adobe's ref
 npm run package     # dist/photoshop-mcp-<version>.ccx
 ```
 
-- `test/tools-document.test.ts`, `tools-edit.test.ts`, `tools-layers-looks.test.ts`: the built plugin's commands in
+- `test/tools-document.test.ts`, `tools-edit.test.ts`, `tools-layers-looks.test.ts`, `tools-retouch.test.ts`: the built plugin's commands in
   a vm against `test/fake-ps.ts`, which models what real Photoshop does (changes only in `executeAsModal`, a busy
   modal state, Photoshop's enums only, the quirks listed in CLAUDE.md).
 - `test/e2e.test.ts`: the built server over stdio with a real MCP client, plus the real plugin over a real

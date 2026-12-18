@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 
 /** Order matters: core first (helpers, the commands table), bridge last (starts the plugin). */
-const MODULES = ["core", "document", "text", "select", "color", "export", "record", "layers", "canvas", "comps", "looks", "bridge"];
+const MODULES = ["core", "document", "text", "select", "color", "export", "record", "layers", "canvas", "comps", "looks", "retouch", "shapes", "bridge"];
 
 const root = new URL("../", import.meta.url);
 const sources = readdirSync(new URL("plugin-src/", root)).filter((f) => f.endsWith(".ts") && !f.endsWith(".d.ts")).map((f) => f.slice(0, -3));

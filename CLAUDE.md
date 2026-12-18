@@ -20,7 +20,7 @@ npm run typecheck
   `src/suggest.ts` ("did you mean").
 - `src/tools/registry.ts` `ToolRegistry.bridged` / `.tool` (annotations, compact JSON, 25k cap, error format,
   `WithImages`). Tools by group in `src/tools/`: `document`, `actions`, `edit` (text, select, colours, export, record),
-  `layers` (set_layer, layer_ops, canvas, comps, history), `looks` (filters, fills, adjustments, styles), `docs`; shared
+  `layers` (set_layer, layer_ops, canvas, comps, history), `looks` (filters, fills, adjustments, styles), `retouch` (mask, paint, add_shape), `docs`; shared
   schemas in `schemas.ts`. `batch` runs any tool through `ToolRegistry.specs` (schema + handler), so new tools work in it
   without extra code; stopped batches are kept in memory for `resume`. MCP SDK **v2** (`@modelcontextprotocol/server`, `zod/v4`); every schema is a
   `z.strictObject` (a static test checks).
@@ -31,7 +31,7 @@ npm run typecheck
   loads (`js/` is generated and gitignored).
 - `src/slim.ts`: the advertised tool list is slimmed (zod still validates in full) and SDK validation errors become
   BAD_ARGS; it wraps the SDK's tools/list and tools/call handlers (`adaptToolHandlers`).
-- Tests: `test/tools-document.test.ts`, `tools-edit.test.ts`, `tools-layers-looks.test.ts` (commands in a vm via
+- Tests: `test/tools-document.test.ts`, `tools-edit.test.ts`, `tools-layers-looks.test.ts`, `tools-retouch.test.ts` (commands in a vm via
   `test/plugin-harness.ts`), `e2e.test.ts` (built server over stdio + real plugin over WebSocket), `docs.test.ts`,
   `batch.test.ts`, `guide.test.ts`, `slim.test.ts`, `registry.test.ts`, `static.test.ts`. Real Photoshop: `npm run live` (`test/live.ts`, every tool,
   with read-backs) and `scripts/call.ts` (ad-hoc steps). `npm run check-api` checks `env.d.ts` against the docs.
@@ -83,6 +83,15 @@ npm run typecheck
   no error: `hiddenText` measures in a taller box. An unknown `warpStyle` (`warpFishEye`) silently becomes `warpNone`.
 - `imaging.getPixels` with `sourceBounds` AND `targetSize` returns the wrong region at some scales, and its returned
   `sourceBounds` are in scaled pixels: `preview` reads the region at full size and shrinks it itself (`shrinkPixels`).
+- A `transform` descriptor's `quadrilateral` is ignored in every form tried: `fitCorners` uses a custom warp with 16 mesh
+  points. It is exact on pixel layers; on a smart object it lands elsewhere (so pixels only).
+- Painting acts on the selected CHANNEL: after work on a mask, select the RGB channel again (`onMask` does).
+- `userMaskFeather` takes a plain number; with a pixel unit it becomes 0. `channelMixer`: a channel left out becomes 0.
+- `colorRange` samples the visible image but is unavailable unless a pixel layer is selected.
+- A shape layer ignores the `name` in its `make` descriptor: set `layer.name`. A polygon shape is made from the work path.
+- Blend If's last value is written as `desaturate` (the string for its code), and it can't be read back.
+- `layer.translate` does nothing, silently, on a shape layer that isn't selected: `selectLayer` first. In a descriptor's
+  `grayscale` colour `gray` is ink: 0 is white, 100 black.
 - Selection bounds are clipped to the canvas.
 - `layer.allLocked` only takes effect on the SELECTED layer (otherwise silently nothing); a locked layer silently
   ignores opacity and is not rasterized; a filter on a smart object becomes a smart filter without an error.

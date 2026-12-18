@@ -12,6 +12,7 @@ import { registerEditTools } from "./tools/edit.ts";
 import { registerGuideTool } from "./tools/guide.ts";
 import { registerLayerTools } from "./tools/layers.ts";
 import { registerLookTools } from "./tools/looks.ts";
+import { registerRetouchTools } from "./tools/retouch.ts";
 import { ToolRegistry } from "./tools/registry.ts";
 
 /** Claude Code shows a model at most 4,096 characters of this (test/guide.test.ts checks the length). */
@@ -35,6 +36,7 @@ export function createServer(bridge: Bridge): { server: McpServer; tools: string
   registerEditTools(r);
   registerLayerTools(r);
   registerLookTools(r);
+  registerRetouchTools(r);
   registerDocsTools(r);
   return { server, tools: r.names };
 }

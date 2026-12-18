@@ -32,6 +32,7 @@ interface PsLayer {
   isClippingMask: boolean;
   scale(width: number, height: number): Promise<void>;
   rotate(angle: number): Promise<void>;
+  skew(angleH: number, angleV: number): Promise<void>;
   move(relative: PsLayer, placement: unknown): Promise<void>;
   bringToFront(): Promise<void>;
   sendToBack(): Promise<void>;

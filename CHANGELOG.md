@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.7.0
+
+A designer's daily work: masks, retouching, shapes, layout, mockups, grading. The plugin changed: reload it.
+
+- `mask`: add, gradient fade, invert, density / feather / on-off, apply, delete.
+- `paint`: colour, erase, hide / reveal (on the mask) and remove (content-aware), in a brush stroke, a rect / ellipse /
+  polygon or the selection.
+- `add_shape`: vector rectangles (rounded corners), ellipses, polygons and lines; solid, gradient and / or outlined.
+- `align`: line layers up on the canvas or each other, and space them evenly or by a fixed gap.
+- `select`: by colour, and the sky.
+- `set_layer`: `corners` (perspective fit, pixel layers), `skew`, `blend_if`.
+- `layer_ops`: `smart_object`, `replace_contents` (mockups).
+- `apply_filter` `smart: true`: a filter that stays editable.
+- `add_adjustment`: colour balance, exposure, channel mixer, selective colour.
+- `guide` topics `retouch` and `layout`.
+
 ## 0.6.1
 
 - `preview` `bounds` showed the wrong region when it also had to shrink it (Photoshop's `getPixels` gets `sourceBounds`

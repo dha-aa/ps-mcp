@@ -4,6 +4,18 @@ const MODES = { replace: "REPLACE", add: "EXTEND", subtract: "DIMINISH", interse
 
 const SELECTION = { _ref: "channel", _property: "selection" };
 
+const flatLayers = (ls: PsLayer[]): PsLayer[] => ls.flatMap((l) => (l.layers ? [l, ...flatLayers(l.layers)] : [l]));
+
+/** sRGB 0-1 to Lab (D50, as Photoshop uses). */
+function labOf(c: number[]): number[] {
+  const [r, g, b] = c.map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+  const f = (t: number) => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116);
+  const x = f((0.4361 * r + 0.3851 * g + 0.1431 * b) / 0.9642);
+  const y = f(0.2225 * r + 0.7169 * g + 0.0606 * b);
+  const z = f((0.0139 * r + 0.0971 * g + 0.7141 * b) / 0.8249);
+  return [116 * y - 16, 500 * (x - y), 200 * (y - z)];
+}
+
 commands.select = async (a) => {
   const doc = findDoc(a.document_id);
   const layer = a.layer_id !== undefined ? findLayer(doc, a.layer_id) : null;
@@ -11,6 +23,7 @@ commands.select = async (a) => {
   if ((a.shape === "rect" || a.shape === "ellipse") && !a.bounds) fail("BAD_ARGS", `shape ${a.shape} needs bounds [left, top, right, bottom].`);
   if (a.shape === "polygon" && !(a.points && a.points.length >= 3)) fail("BAD_ARGS", "shape polygon needs at least 3 points.");
   if (a.shape === "layer" && !layer) fail("BAD_ARGS", "shape layer needs layer_id: the layer whose pixels to select.");
+  if (a.shape === "color" && !a.color) fail("BAD_ARGS", "shape color needs color [r,g,b].", "sample_colors gives exact colours.");
   return modal("select", doc, async () => {
     activate(doc);
     const s = doc.selection;
@@ -41,6 +54,19 @@ commands.select = async (a) => {
         if (layer) doc.activeLayers = [layer];
         await play([{ _obj: "autoCutout", sampleAllLayers: !layer }], "select");
         break;
+      case "sky":
+        await play([{ _obj: "selectSky", sampleAllLayers: true }], "select");
+        break;
+      case "color": {
+        // Colour Range samples the visible image, but only while a pixel layer is the selected one.
+        const pixels = flatLayers(doc.layers).find((l) => l.kind === "pixel" && l.visible);
+        if (!pixels) fail("BAD_ARGS", "Selecting by colour needs a visible pixel layer in the document.", "layer_ops rasterize a copy of the image first.");
+        doc.activeLayers = [pixels];
+        const [luminance, la, lb] = labOf(a.color);
+        const lab = { _obj: "labColor", luminance, a: la, b: lb };
+        await play([{ _obj: "colorRange", fuzziness: a.fuzziness ?? 40, minimum: lab, maximum: lab, colorModel: 0 }], "select");
+        break;
+      }
       case "layer":
         await play([{ _obj: "set", _target: [SELECTION], to: { _ref: [{ _ref: "channel", _enum: "channel", _value: "transparencyEnum" }, { _ref: "layer", _id: layer!.id }] } }], "select");
         break;

@@ -27,15 +27,19 @@ export const TOOL_MAP: Array<[area: string, rows: Array<[tool: string, use: stri
   ["Layers", [
     ["set_text", "make or change text: a line, a wrapping paragraph (box), curved (warp)"],
     ["find_fonts", "PostScript names for set_text (never guess one)"],
-    ["add_fill", "solid or gradient layer, whole canvas or a shape (backgrounds, bars, cards, glows)"],
-    ["set_layer", "move, scale, rotate, opacity, blend, clip, lock, order, rename"],
-    ["layer_ops", "new, duplicate, delete, group, merge, rasterize"],
+    ["add_fill", "solid or gradient layer, whole canvas or a soft-edged area (backgrounds, glows, shades)"],
+    ["add_shape", "crisp vector shapes: cards, buttons, badges, lines, arrows"],
+    ["align", "line layers up and space them evenly"],
+    ["set_layer", "move, scale, rotate, skew, fit to 4 corners, opacity, blend, Blend If, clip, lock, order, rename"],
+    ["layer_ops", "new, duplicate, delete, group, merge, rasterize, smart object, replace its image"],
   ]],
   ["Looks and pixels", [
     ["set_style", "layer styles: stroke, shadow, glows, overlays, bevel"],
     ["add_adjustment", "adjustment layer: levels, curves, hue / saturation, gradient map ..."],
     ["apply_filter", "blur, noise, sharpen, high pass ... on pixels"],
-    ["select", "selection by shape, subject or layer; turn it into a layer mask"],
+    ["select", "selection by shape, subject, sky, colour or layer; turn it into a layer mask (remove a background)"],
+    ["mask", "fade, invert, soften, switch, apply or delete a layer's mask"],
+    ["paint", "brush or fill an area: colour, erase, hide / reveal, remove an object"],
     ["sample_colors", "exact colours at points, or a palette (cheaper than a preview to match colours)"],
   ]],
   ["Anything else", [
@@ -75,7 +79,7 @@ const HOWTO = {
   batch {"steps":[{"tool":"comps","args":{"op":"save","name":"Dark"}},{"tool":"set_layer","args":{"layer_id":3,"visible":false}},{"tool":"comps","args":{"op":"save","name":"Light"}},{"tool":"comps","args":{"op":"apply","name":"Dark"}},{"tool":"export","args":{"path":"/absolute/path/dark.png"}},{"tool":"comps","args":{"op":"apply","name":"Light"}},{"tool":"export","args":{"path":"/absolute/path/light.png"}}]}
 - New layers go above the last one made or changed; pass above to place one elsewhere.
 - Undo a whole batch: history undo with steps = the steps that changed something.`,
-  photo: `- Cut out the subject (a mask, the pixels stay; unlock a locked layer first):
+  photo: `- Remove the background / cut out the subject (a mask, the pixels stay; unlock a locked layer first):
   select {"shape":"subject","layer_id":12,"contract":1,"feather":1,"mask_layer_id":12}
 - Photo inside a shape or text: place it just above, then clip:
   batch {"steps":[{"tool":"place_image","as":"photo","args":{"path":"/absolute/path/photo.jpg","fit":"cover","above":7}},{"tool":"set_layer","args":{"layer_id":"$photo.id","clip":true}}]}
@@ -88,6 +92,34 @@ const HOWTO = {
   add_fill {"type":"gradient","colors":[{"color":[0,0,0],"opacity":80},{"color":[0,0,0],"opacity":0}],"angle":90,"blend":"multiply","name":"Shade"}
 - Sharpen: duplicate, high_pass on the copy, blend overlay:
   batch {"steps":[{"tool":"layer_ops","as":"copy","args":{"op":"duplicate","layer_ids":[12]}},{"tool":"apply_filter","args":{"layer_id":"$copy.layers.0.id","filter":"high_pass","radius":2,"rasterize":true}},{"tool":"set_layer","args":{"layer_id":"$copy.layers.0.id","blend":"overlay"}}]}`,
+  retouch: `- Remove an object, blemish or watermark of your own: on a copy of the photo, an area a bit larger than it:
+  batch {"steps":[{"tool":"layer_ops","as":"copy","args":{"op":"duplicate","layer_ids":[12],"name":"Retouch"}},{"tool":"paint","args":{"layer_id":"$copy.layers.0.id","op":"remove","area":"ellipse","bounds":[420,300,520,390],"rasterize":true}},{"tool":"preview","args":{"bounds":[320,200,620,490]}}]}
+- Fade a photo into the background (visible at from, gone at to):
+  mask {"layer_id":12,"op":"gradient","from":[540,700],"to":[540,1100]}
+- Clean a cut-out's edge: hide or bring back parts with soft strokes; nothing is lost:
+  paint {"layer_id":12,"op":"hide","area":"stroke","points":[[300,420],[340,480],[360,560]],"size":40}
+  mask {"layer_id":12,"op":"set","feather":1.5}
+- Dodge and burn: a soft_light layer, white strokes brighten and black ones darken, at low opacity:
+  batch {"steps":[{"tool":"layer_ops","as":"db","args":{"op":"new_layer","name":"Dodge & burn","above":12}},{"tool":"set_layer","args":{"layer_id":"$db.id","blend":"soft_light","clip":true}},{"tool":"paint","args":{"layer_id":"$db.id","op":"paint","area":"stroke","points":[[500,300],[560,340]],"size":120,"feather":50,"color":[1,1,1],"opacity":25}}]}
+- Change one colour: select it, then add the adjustment (a selection becomes the new layer's mask):
+  batch {"steps":[{"tool":"select","args":{"shape":"color","color":[0.8,0.1,0.1],"fuzziness":60,"feather":1}},{"tool":"add_adjustment","args":{"type":"hue_saturation","hue":120}},{"tool":"select","args":{"shape":"none"}}]}
+- Replace the sky: select sky on the photo, mask it, invert the mask, put the new sky below.
+- Drop a texture's darks (light leaks, smoke, snow): blend screen, or Blend If:
+  set_layer {"layer_id":9,"blend_if":{"this":[30,90,255,255]}}
+- Filters that stay editable: smart: true:
+  apply_filter {"layer_id":12,"filter":"gaussian_blur","radius":8,"smart":true}`,
+  layout: `- Button or card: a shape with its text centred on it (same x,y as the shape's centre):
+  batch {"steps":[{"tool":"add_shape","as":"btn","args":{"type":"rect","bounds":[390,1100,690,1190],"radius":45,"color":[1,0.45,0.2],"name":"Button"}},{"tool":"set_style","args":{"layer_id":"$btn.id","drop_shadow":{"opacity":30,"size":24,"distance":8}}},{"tool":"set_text","args":{"text":"Book now","size":38,"color":[1,1,1],"x":540,"y":1145}}]}
+- Row of cards with equal gaps, centred on the canvas:
+  align {"layer_ids":[4,5,6],"distribute":"horizontal","gap":32,"y":"middle"}
+- Left-align a text stack to a 72 px margin:
+  align {"layer_ids":[7,8,9],"x":"left","margin":72}
+- Divider:
+  add_shape {"type":"line","points":[[72,900],[1008,900]],"width":2,"color":[1,1,1],"opacity":40}
+- Mockup on a screen or wall: place the design above the photo, then fit it to the four corners (multiply or a little less opacity beds it in):
+  batch {"steps":[{"tool":"place_image","as":"ui","args":{"path":"/absolute/path/screen.png","name":"Screen"}},{"tool":"set_layer","args":{"layer_id":"$ui.id","corners":[[412,220],[868,260],[850,930],[420,980]],"rasterize":true}}]}
+- A mockup PSD with smart objects: swap the design in place:
+  layer_ops {"op":"replace_contents","layer_ids":[14],"path":"/absolute/path/design.png"}`,
   reference: `Recreating a reference: an image shown in the chat does not reach the server, use its file path.
 1. Open it and read its colours (exact, and cheaper than looking):
   batch {"steps":[{"tool":"open_image","as":"ref","args":{"path":"/absolute/path/ref.png"}},{"tool":"sample_colors","args":{"document_id":"$ref.id","palette":6}},{"tool":"preview","args":{"document_id":"$ref.id"}}]}
@@ -107,7 +139,7 @@ const HOWTO = {
   batch_play {"descriptors":[{"_obj":"autoCutout","sampleAllLayers":false}]}`,
 } as const;
 
-export const TOPICS = ["map", "build", "photo", "reference", "effects", "design"] as const;
+export const TOPICS = ["map", "build", "photo", "retouch", "layout", "reference", "effects", "design"] as const;
 export type Topic = (typeof TOPICS)[number];
 
 /** An example line in a topic: two spaces, a tool name, its JSON arguments. */
@@ -143,7 +175,7 @@ export function signature(name: string, schema: z.ZodObject): string {
 }
 
 const mapText = () =>
-  `Every tool by job. Call this with tools: [names] for exact arguments (then use them in batch), or topics: build (the normal flow, read it first), photo (cut-outs, clips, grading), reference (recreating an image), effects (metal, neon, light, grain), design (rules).\n${TOOL_MAP.map(([area, rows]) => `${area}:\n${rows.map(([t, use]) => `- ${t}: ${use}`).join("\n")}`).join("\n")}`;
+  `Every tool by job. Call this with tools: [names] for exact arguments (then use them in batch), or topics: build (the normal flow, read it first), photo (cut-outs, clips, grading), retouch (remove objects, fades, dodge and burn), layout (cards, buttons, mockups), reference (recreating an image), effects (metal, neon, light, grain), design (rules).\n${TOOL_MAP.map(([area, rows]) => `${area}:\n${rows.map(([t, use]) => `- ${t}: ${use}`).join("\n")}`).join("\n")}`;
 
 export function topicText(t: Topic): string {
   return t === "map" ? mapText() : t === "design" ? DESIGN_RULES : HOWTO[t];
