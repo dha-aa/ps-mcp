@@ -77,6 +77,8 @@ export interface FakeState {
   colorAt: (x: number, y: number) => [number, number, number];
   fonts: string[];
   listeners: Map<string, Set<(e: string, d: unknown) => void>>;
+  /** Pixels of the last encoded preview. */
+  encoded: Uint8Array | null;
   saved: Array<{ path: string; format: string; asCopy: boolean; options: unknown }>;
 }
 
@@ -96,6 +98,7 @@ export function fakePhotoshop() {
     colorAt: (x: number) => (x < 50 ? [255, 0, 0] : [0, 0, 255]),
     fonts: ["MyriadPro-Regular", "Impact", "ArialMT"],
     listeners: new Map(),
+    encoded: null,
     saved: [],
   };
   const needModal = (what: string) => {
@@ -752,7 +755,9 @@ export function fakePhotoshop() {
         state.calls.push("getPixels " + JSON.stringify(o));
         const doc = state.docs.find((d) => d.id === o.documentID)!;
         const L = o.layerID !== undefined ? doc.layers.find((l) => l.id === o.layerID)! : null;
-        const b = o.sourceBounds ?? (L ? L.bounds : { left: 0, top: 0, right: doc.width, bottom: doc.height });
+        // Live (PS 28.1): sourceBounds with targetSize returns another region, and sourceBounds comes back scaled.
+        const s = o.sourceBounds;
+        const b = s && o.targetSize ? { left: s.left * 2, top: s.top * 2, right: s.right * 2, bottom: s.bottom * 2 } : s ?? (L ? L.bounds : { left: 0, top: 0, right: doc.width, bottom: doc.height });
         const w = b.right - b.left;
         const h = b.bottom - b.top;
         let k = 1;
@@ -777,10 +782,15 @@ export function fakePhotoshop() {
             },
             dispose() {},
           },
-          sourceBounds: b,
+          sourceBounds: { left: b.left * k, top: b.top * k, right: b.right * k, bottom: b.bottom * k },
         };
       },
-      async encodeImageData() {
+      async createImageDataFromBuffer(data: Uint8Array, o: { width: number; height: number; components: number }) {
+        if (data.length !== o.width * o.height * o.components) throw new Error("buffer size does not match");
+        return { ...o, getData: async () => data, dispose() {} };
+      },
+      async encodeImageData(o: { imageData: { getData(): Promise<Uint8Array> } }) {
+        state.encoded = await o.imageData.getData();
         return TINY_JPEG;
       },
     },

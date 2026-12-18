@@ -81,6 +81,8 @@ npm run typecheck
 - Text boxes and warps are set through the text layer's `textKey` (`setTextKey`, text.ts). A box's `textShape` bounds are
   in POINTS (px * 72 / resolution) from `textClickPoint` (percent of the canvas). Lines that don't fit are hidden with
   no error: `hiddenText` measures in a taller box. An unknown `warpStyle` (`warpFishEye`) silently becomes `warpNone`.
+- `imaging.getPixels` with `sourceBounds` AND `targetSize` returns the wrong region at some scales, and its returned
+  `sourceBounds` are in scaled pixels: `preview` reads the region at full size and shrinks it itself (`shrinkPixels`).
 - Selection bounds are clipped to the canvas.
 - `layer.allLocked` only takes effect on the SELECTED layer (otherwise silently nothing); a locked layer silently
   ignores opacity and is not rasterized; a filter on a smart object becomes a smart filter without an error.

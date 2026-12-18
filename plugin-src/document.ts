@@ -147,6 +147,25 @@ commands.batch_play = async (a) => {
   });
 };
 
+/** Averages 8-bit chunky pixels down to w x h. */
+function shrinkPixels(src: Uint8Array, sw: number, sh: number, n: number, w: number, h: number): Uint8Array {
+  const out = new Uint8Array(w * h * n);
+  for (let y = 0; y < h; y++) {
+    const y0 = Math.floor((y * sh) / h);
+    const y1 = Math.max(y0 + 1, Math.floor(((y + 1) * sh) / h));
+    for (let x = 0; x < w; x++) {
+      const x0 = Math.floor((x * sw) / w);
+      const x1 = Math.max(x0 + 1, Math.floor(((x + 1) * sw) / w));
+      for (let c = 0; c < n; c++) {
+        let sum = 0;
+        for (let yy = y0; yy < y1; yy++) for (let xx = x0; xx < x1; xx++) sum += src[(yy * sw + xx) * n + c];
+        out[(y * w + x) * n + c] = Math.round(sum / ((y1 - y0) * (x1 - x0)));
+      }
+    }
+  }
+  return out;
+}
+
 commands.preview = async (a) => {
   const doc = findDoc(a.document_id);
   const layer = a.layer_id !== undefined ? findLayer(doc, a.layer_id) : null;
@@ -162,16 +181,27 @@ commands.preview = async (a) => {
   const opts: Record<string, unknown> = { documentID: doc.id, componentSize: 8, applyAlpha: true, colorSpace: "RGB" };
   if (layer) opts.layerID = layer.id;
   if (z) opts.sourceBounds = { left: Math.round(b.left), top: Math.round(b.top), right: Math.round(b.right), bottom: Math.round(b.bottom) };
-  if (k < 1) opts.targetSize = w >= h ? { width: Math.max(1, Math.round(w * k)) } : { height: Math.max(1, Math.round(h * k)) };
+  // Never sourceBounds with targetSize: Photoshop then returns another region (seen live, 28.1). Shrunk below instead.
+  if (k < 1 && !z) opts.targetSize = w >= h ? { width: Math.max(1, Math.round(w * k)) } : { height: Math.max(1, Math.round(h * k)) };
   return modal("preview", null, async () => {
     const px = await ps.imaging.getPixels(opts);
+    let image = px.imageData;
     try {
-      const data = await ps.imaging.encodeImageData({ imageData: px.imageData, base64: true });
-      const out: Record<string, unknown> = { width: px.imageData.width, height: px.imageData.height, data };
+      if (z && k < 1) {
+        const { width: sw, height: sh, components } = px.imageData;
+        const width = Math.max(1, Math.round(sw * k));
+        const height = Math.max(1, Math.round(sh * k));
+        const small = shrinkPixels(await px.imageData.getData({ chunky: true }), sw, sh, components, width, height);
+        image = await ps.imaging.createImageDataFromBuffer(small, { width, height, components, chunky: true, colorSpace: "RGB", colorProfile: "sRGB IEC61966-2.1" });
+      }
+      const data = await ps.imaging.encodeImageData({ imageData: image, base64: true });
+      const out: Record<string, unknown> = { width: image.width, height: image.height, data };
       if (k < 1) out.scale = round(k * 100);
-      if (layer || z) out.bounds = box(px.sourceBounds);
+      // Not px.sourceBounds: with targetSize Photoshop gives it in scaled pixels.
+      if (layer || z) out.bounds = box(b);
       return out;
     } finally {
+      if (image !== px.imageData) image.dispose();
       px.imageData.dispose();
     }
   });

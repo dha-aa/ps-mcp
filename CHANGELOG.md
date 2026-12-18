@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.1
+
+- `preview` `bounds` showed the wrong region when it also had to shrink it (Photoshop's `getPixels` gets `sourceBounds`
+  with `targetSize` wrong); the plugin now shrinks the region itself. A layer preview's `bounds` are in canvas pixels.
+
 ## 0.6.0
 
 The plugin changed: reload it in UXP Developer Tools.

@@ -248,6 +248,15 @@ await step("set_text box at 144 ppi: wraps in the frame, reports hidden lines, s
   ok(near(centre(arc.bounds), [580, 200], 1.5), "warped text not centred " + arc.bounds);
   const z = await call("preview", { document_id: d, bounds: [50, 60, 350, 260], max_edge: 600 });
   ok(near(z.json.bounds, [50, 60, 350, 260]) && z.json.width === 300, "zoom " + JSON.stringify(z.json));
+  // A zoom that also shrinks: Photoshop's own scaling returned another region. Open the preview and read its colours.
+  await must("add_fill", { document_id: d, type: "solid", color: [1, 0, 0], shape: "rect", bounds: [400, 300, 600, 500] });
+  await must("add_fill", { document_id: d, type: "solid", color: [0, 0, 1], shape: "rect", bounds: [600, 300, 800, 500] });
+  const half = await call("preview", { document_id: d, bounds: [400, 300, 800, 500], max_edge: 200 });
+  ok(near(half.json.bounds, [400, 300, 800, 500]) && half.json.width === 200, "half zoom " + JSON.stringify(half.json));
+  const shot = (await must("open_image", { data: half.content.find((c) => c.type === "image").data })).document.id;
+  const px = (await must("sample_colors", { document_id: shot, points: [[20, 50], [180, 50]] })).points.map((p: Json) => p.rgb);
+  await must("canvas", { op: "close", document_id: shot });
+  ok(px[0][0] > 0.9 && px[0][2] < 0.1 && px[1][2] > 0.9 && px[1][0] < 0.1, "zoom shows the wrong region " + JSON.stringify(px));
   ok((await must("canvas", { op: "close", document_id: d, discard: true })).discarded_changes, "close");
 });
 await step("comps switch versions; save and close without a dialog", async () => {

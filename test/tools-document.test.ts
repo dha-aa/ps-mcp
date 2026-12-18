@@ -209,10 +209,12 @@ test("preview: shrinks to max_edge, never enlarges, layer bounds", async () => {
 });
 
 test("preview bounds: only that region, clipped to the canvas, scaled from the region", async () => {
-  const { plugin, addDoc } = loadPlugin();
+  const { plugin, addDoc, state } = loadPlugin();
   addDoc({ title: "D", width: 2000, height: 1000 });
+  state.colorAt = (x) => (x < 1700 ? [255, 0, 0] : [0, 0, 255]);
   const r = await plugin.commands.preview({ max_edge: 300, bounds: [1400, 900, 2600, 1200] });
   assert.deepEqual(r.bounds, [1400, 900, 2000, 1000]);
   assert.deepEqual([r.width, r.height, r.scale], [300, 50, 50]);
+  assert.deepEqual([...state.encoded!.slice(0, 3), ...state.encoded!.slice(299 * 3, 300 * 3)], [255, 0, 0, 0, 0, 255], "the asked region's own pixels");
   await rejects(plugin.commands.preview({ max_edge: 300, bounds: [3000, 0, 4000, 10] }), "BAD_ARGS");
 });

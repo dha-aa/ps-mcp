@@ -173,6 +173,7 @@ interface PsModule {
   };
   imaging: {
     getPixels(o: object): Promise<{ imageData: PsImageData; sourceBounds: PsBounds }>;
+    createImageDataFromBuffer(data: Uint8Array, o: { width: number; height: number; components: number; chunky: boolean; colorSpace: string; colorProfile: string }): Promise<PsImageData>;
     encodeImageData(o: { imageData: PsImageData; base64: true }): Promise<string>;
   };
 }
