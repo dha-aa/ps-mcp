@@ -20,7 +20,6 @@ export const TOOL_MAP: Array<[area: string, rows: Array<[tool: string, use: stri
     ["create_document", "new document"],
     ["open_image", "an image file as its own document"],
     ["place_image", "an image as a layer, fitted to the canvas"],
-    ["cutout", "a person or object cut out of a photo, as its own layer"],
     ["canvas", "crop, resize, trim, rotate, flatten, convert (CMYK, profiles), save or close the document"],
     ["comps", "versions of a design in one document (layer comps)"],
     ["export", "save PNG / JPEG / PSD / GIF / TIFF / PDF"],
@@ -88,13 +87,12 @@ const HOWTO = {
   preview {"comps":true}
 - New layers go above the last one made or changed; pass above to place one elsewhere.
 - Undo a whole batch: history undo with steps = the steps that changed something.`,
-  photo: `- A person or object from a photo into the design: cut it out first (full size, clean hair), then turn and place it. box picks one thing:
-  cutout {"path":"/absolute/path/photo.jpg","height":1400,"x":900,"y":1500}
-  cutout {"path":"/absolute/path/can.jpg","box":[0.1,0.4,0.66,0.68],"height":600}
-- Text behind something in the photo itself: the photo's own pixels again, above the text:
-  batch {"steps":[{"tool":"set_text","as":"t","args":{"text":"time","size":900,"color":[1,1,1]}},{"tool":"cutout","args":{"layer_id":1,"above":"$t.id","name":"In front"}}]}
-- Only a mask (the pixels stay; not on a shrunk or flipped layer, where Select Subject takes everything):
-  select {"shape":"subject","layer_id":12,"contract":1,"feather":1,"mask_layer_id":12}
+  photo: `- Cut out a person or object: place the photo, select the subject and make it the layer's mask (the pixels stay: fix the edge with paint hide / reveal), then size and place it. Mask first, scale after:
+  batch {"steps":[{"tool":"place_image","as":"p","args":{"path":"/absolute/path/photo.jpg","name":"Me"}},{"tool":"select","args":{"shape":"subject","layer_id":"$p.id","contract":1,"feather":1,"mask_layer_id":"$p.id"}},{"tool":"set_layer","args":{"layer_id":"$p.id","scale":80,"x":900,"y":1500}}]}
+- If the subject comes out wrong, or is the whole picture: the one thing inside bounds instead:
+  select {"shape":"object","layer_id":12,"bounds":[200,900,700,1400],"contract":1,"feather":1,"mask_layer_id":12}
+- Text behind something in the photo itself: a copy of the photo above the text, masked to its subject:
+  batch {"steps":[{"tool":"set_text","as":"t","args":{"text":"time","size":900,"color":[1,1,1]}},{"tool":"layer_ops","as":"c","args":{"op":"duplicate","layer_ids":[12],"name":"In front"}},{"tool":"set_layer","args":{"layer_id":"$c.layers.0.id","above":"$t.id"}},{"tool":"select","args":{"shape":"subject","layer_id":"$c.layers.0.id","contract":1,"feather":1,"mask_layer_id":"$c.layers.0.id"}}]}
 - Photo inside a shape or text: place it just above, then clip:
   batch {"steps":[{"tool":"place_image","as":"photo","args":{"path":"/absolute/path/photo.jpg","fit":"cover","above":7}},{"tool":"set_layer","args":{"layer_id":"$photo.id","clip":true}}]}
 - Develop a photo first (smart: true keeps it editable):

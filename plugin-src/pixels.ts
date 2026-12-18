@@ -1,5 +1,34 @@
 // Work on a layer's own pixels that no Photoshop command offers a plugin: cloning, healing and liquify.
 
+interface Raster {
+  w: number;
+  h: number;
+  data: Uint8Array;
+}
+
+/** Pixels of a region, whatever part of it Photoshop returns (it trims to what has content), n channels. */
+async function regionOf(get: Promise<{ imageData: PsImageData; sourceBounds: PsBounds }>, b: number[], n: number): Promise<Raster> {
+  const { imageData: im, sourceBounds: sb } = await get;
+  try {
+    const src = await im.getData({ chunky: true });
+    const w = b[2] - b[0];
+    const h = b[3] - b[1];
+    const data = new Uint8Array(w * h * n);
+    const ox = Math.round(sb.left) - b[0];
+    const oy = Math.round(sb.top) - b[1];
+    for (let y = 0; y < im.height; y++) {
+      if (y + oy < 0 || y + oy >= h) continue;
+      for (let x = 0; x < im.width; x++) {
+        if (x + ox < 0 || x + ox >= w) continue;
+        for (let k = 0; k < n; k++) data[((y + oy) * w + x + ox) * n + k] = src[(y * im.width + x) * im.components + Math.min(k, im.components - 1)];
+      }
+    }
+    return { w, h, data };
+  } finally {
+    im.dispose();
+  }
+}
+
 interface LayerPixels {
   left: number;
   top: number;

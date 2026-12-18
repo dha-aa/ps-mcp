@@ -75,42 +75,6 @@ export function registerDocumentTools(r: ToolRegistry): void {
     },
   );
 
-  r.tool(
-    "cutout",
-    {
-      title: "Cut out",
-      description:
-        "Cuts a person or object out of a photo as its own layer, with clean edges (hair on a plain background too). path: from an image file, at its full size, as a smart object to scale and rotate after. layer_id: from a picture in the document, in place, e.g. to put it in front of text. Without box: the main subject; box: the one thing inside it.",
-      destructive: false,
-    },
-    z.strictObject({
-      path: imagePath.optional(),
-      layer_id: z.number().int().optional(),
-      document_id: docId.optional(),
-      box: region.optional().describe("[left, top, right, bottom] around the object, a little larger: px of the picture (layer_id: of the canvas), or 0-1 fractions"),
-      height: z.number().positive().optional().describe("Size of the cut-out in px (or width)"),
-      width: z.number().positive().optional(),
-      x: z.number().optional().describe("Centre (default: canvas centre)"),
-      y: z.number().optional(),
-      name: z.string().min(1).optional(),
-      above: z.number().int().optional(),
-    }),
-    async (a, signal) => {
-      if ((a.path === undefined) === (a.layer_id === undefined)) throw new PsToolError("BAD_ARGS", "Pass exactly one of path or layer_id.");
-      if (a.layer_id !== undefined) return r.call("cutout", a, signal);
-      // A copy with its own name: Photoshop would otherwise bring back the file's open document, edits and all.
-      const img = await imageFromPath(a.path!, ALLOWED_DIRS);
-      mkdirSync(TEMP_DIR, { recursive: true });
-      const copy = join(TEMP_DIR, `cut-${randomUUID().slice(0, 8)}${extname(img.path)}`);
-      copyFileSync(img.path, copy);
-      try {
-        return await r.call("cutout", { ...a, path: copy, name: a.name ?? basename(img.path, extname(img.path)) }, signal);
-      } finally {
-        rmSync(copy, { force: true });
-      }
-    },
-  );
-
   r.bridged(
     "place_image",
     {

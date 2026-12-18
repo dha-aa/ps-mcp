@@ -16,6 +16,17 @@ function labOf(c: number[]): number[] {
   return [116 * y - 16, 500 * (x - y), 200 * (y - z)];
 }
 
+/** The object inside a box (the Object Selection tool; undocumented, found live on 28.1). Fails when Photoshop just
+ * selects the box, which is what it does when it finds nothing. */
+async function selectObject(doc: PsDocument, b: number[]): Promise<void> {
+  const [left, top, right, bottom] = b.map(pxDesc);
+  await play([{ _obj: "set", _target: [{ _ref: "channel", _property: "selection" }], to: { _obj: "rectangle", top, left, bottom, right }, deepSelect: true }], "select object");
+  const s = doc.selection.bounds;
+  if (!s) fail("NOT_FOUND", "Photoshop found no object in that box.", "Draw the box a little larger than the object, or use select shape polygon.");
+  const same = [s.left - b[0], s.top - b[1], s.right - b[2], s.bottom - b[3]].every((d) => Math.abs(d) <= 1);
+  if (same && doc.selection.solid) fail("NOT_FOUND", "Photoshop found no object in that box: it selected the box itself.", "Draw the box a little larger than the object, or use select shape polygon.");
+}
+
 commands.select = async (a) => {
   const doc = findDoc(a.document_id);
   const layer = a.layer_id !== undefined ? findLayer(doc, a.layer_id) : null;

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.11.0
+
+The plugin changed: reload it.
+
+- `cutout` is gone. Cut out with `select` (shape `subject`, or `object` inside `bounds`) and `mask_layer_id`, as before:
+  the photo stays whole and its edge can be fixed on the mask. The guide's photo topic has the steps.
+
 ## 0.10.0
 
 What a designer and a retoucher still missed, as options on the tools there are. The plugin changed: reload it.

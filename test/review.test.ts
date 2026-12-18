@@ -101,3 +101,23 @@ test("preview_tiles: regions in the grid that shows them largest; comps applied 
   assert.deepEqual([t.views, t.columns, t.width <= 408 && t.height <= 408], [["On", "Off"], 1, true]);
   assert.equal(d.layers.find((l) => l.id === id)!.visible, true, "back to the version that was showing");
 });
+
+test("review: hidden text and straight cuts; many small texts in one line; crumbs don't have to line up", () => {
+  const text = (id: number, bounds: number[], size = 60, more: Partial<ReviewLayer> = {}): ReviewLayer => ({ id, name: "t" + id, kind: "text", bounds, text: { size, font: "A-Bold" }, ...more });
+  const run = (layers: ReviewLayer[]) => review({ width: 1000, height: 1250, layers }).issues;
+  assert.match(run([text(1, [200, 300, 800, 400], 60, { covered: 62 })])[0], /62% hidden/);
+  assert.deepEqual(run([text(1, [200, 300, 800, 400], 60, { covered: 30 })]), []);
+  assert.match(run([{ id: 2, name: "Me", kind: "smartObject", bounds: [100, 400, 700, 900], cut_edge: "left", masked: true }])[0], /straight cut on its left/);
+  const r = run([1, 2, 3, 4].map((i) => text(i, [100 + i * 150, 600, 200 + i * 150, 612], 12)));
+  assert.equal(r.filter((x) => /small/.test(x)).length, 1);
+  assert.match(r.find((x) => /small/.test(x))!, /4 texts \(1, 2, 3, 4\) are small/);
+  assert.deepEqual(run(Array.from({ length: 12 }, (_, i) => ({ id: i + 1, name: "Crumb", kind: "solidColor", bounds: [100 + i * 3, 100 + i * 40, 120 + i * 3, 120 + i * 40] }))), []);
+});
+
+test("get_document: only the number of open documents when there are many, the list when asked", async () => {
+  const { plugin, addDoc } = loadPlugin();
+  for (let i = 0; i < 5; i++) addDoc({ title: "D" + i, width: 10, height: 10 });
+  const a = await plugin.commands.get_document({});
+  assert.deepEqual([a.documents, a.open_documents], [undefined, 5]);
+  assert.equal((await plugin.commands.get_document({ documents: true })).documents.length, 5);
+});

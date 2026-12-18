@@ -128,7 +128,7 @@ function render(activity?: string): void {
 }
 
 if (typeof __PS_MCP_TEST__ !== "undefined") {
-  Object.assign(__PS_MCP_TEST__, { commands, matte, clonePixels, laidOver, warpPixels, smoothLine, toErr, scan, conns, queue, setBridgeDir: (d: string) => (bridgeDir = d), version: PLUGIN_VERSION, build: PLUGIN_BUILD });
+  Object.assign(__PS_MCP_TEST__, { commands, clonePixels, laidOver, warpPixels, smoothLine, toErr, scan, conns, queue, setBridgeDir: (d: string) => (bridgeDir = d), version: PLUGIN_VERSION, build: PLUGIN_BUILD });
 } else {
   void scan();
   setInterval(() => void scan(), SCAN_MS);

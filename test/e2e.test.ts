@@ -10,7 +10,7 @@ import { getDefaultEnvironment, StdioClientTransport } from "@modelcontextprotoc
 import { loadPlugin } from "./plugin-harness.ts";
 import { pngBytes, writePng } from "./png.ts";
 
-const EXPECTED_TOOLS = ["add_adjustment", "add_fill", "add_shape", "align", "apply_filter", "batch", "batch_play", "canvas", "comps", "create_document", "cutout", "export", "find_fonts", "get_document", "guide", "history", "layer_ops", "mask", "open_image", "paint", "place_image", "preview", "record_actions", "review", "sample_colors", "select", "set_layer", "set_style", "set_text", "uxp_docs"];
+const EXPECTED_TOOLS = ["add_adjustment", "add_fill", "add_shape", "align", "apply_filter", "batch", "batch_play", "canvas", "comps", "create_document", "export", "find_fonts", "get_document", "guide", "history", "layer_ops", "mask", "open_image", "paint", "place_image", "preview", "record_actions", "review", "sample_colors", "select", "set_layer", "set_style", "set_text", "uxp_docs"];
 
 const root = mkdtempSync(join(tmpdir(), "psmcp-e2e-"));
 const home = join(root, "home");

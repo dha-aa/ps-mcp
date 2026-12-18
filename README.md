@@ -51,7 +51,6 @@ After changing `plugin-src/`, run `npm run build` and press **Reload** in UXP De
 | | `create_document` | New RGB document (width, height, resolution, white / black / transparent). |
 | | `open_image` | Open an image file (or base64 data) as its own document; refuses one already open with edits unless `reuse`. |
 | | `place_image` | Place an image as a smart-object layer: `fit` contain / cover / stretch / none, centre `x,y`, `name`, `opacity`, `locked`. |
-| | `cutout` | A person or object cut out of a photo file (as a smart object) or of a layer in place: the main subject, or the thing inside `box`; takes a plain background's colour out of the edge. |
 | | `review` | Finds cut-off, hidden, straight-cut, small, low-contrast, overlapping, off-canvas and misaligned things without an image (a few dozen tokens). |
 | | `preview` | JPEG of the document or one layer, at most 384 px while working (zooms 640, tiled 768), 1024 px with `final`; only what `changed`, a zoom on `bounds`, or several zooms / all `comps` tiled in one image, to compare with a reference. |
 | | `export` | Save as PNG / JPEG / PSD / GIF / TIFF / print PDF (sandboxed path, no overwrite unless asked, waits for the file). |
