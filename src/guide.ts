@@ -41,6 +41,7 @@ export const TOOL_MAP: Array<[area: string, rows: Array<[tool: string, use: stri
     ["select", "selection by shape, subject, sky, colour or layer; turn it into a layer mask (remove a background)"],
     ["mask", "fade, invert, soften, switch, apply or delete a layer's mask"],
     ["paint", "brush or fill an area: colour, erase, hide / reveal, remove an object, clone, heal"],
+    ["generate", "last resort, when no other tool can do it or the user asks: Photoshop's AI, spends their Adobe credits (ask first): add or remove by prompt, extend a photo, image from text, match a cut-out to its scene, upscale"],
     ["sample_colors", "exact colours at points, or a palette (cheaper than a preview to match colours)"],
   ]],
   ["Anything else", [
@@ -93,6 +94,20 @@ const HOWTO = {
   select {"shape":"object","layer_id":12,"bounds":[200,900,700,1400],"contract":1,"feather":1,"mask_layer_id":12}
 - Text behind something in the photo itself: a copy of the photo above the text, masked to its subject:
   batch {"steps":[{"tool":"set_text","as":"t","args":{"text":"time","size":900,"color":[1,1,1]}},{"tool":"layer_ops","as":"c","args":{"op":"duplicate","layer_ids":[12],"name":"In front"}},{"tool":"set_layer","args":{"layer_id":"$c.layers.0.id","above":"$t.id"}},{"tool":"select","args":{"shape":"subject","layer_id":"$c.layers.0.id","contract":1,"feather":1,"mask_layer_id":"$c.layers.0.id"}}]}
+- generate (Photoshop's AI) comes last: only when the tools above can't do it or the user asks, and never for text, lettering or layout. It spends the user's Adobe credits: say the cost and ask before every call, tell them the credits after it.
+- A cut-out still looks pasted on after clipped curves, hue_saturation and a shadow: the AI gives it the scene's light:
+  generate {"op":"harmonize","layer_id":12,"credits_ok":true}
+- Something the photo doesn't have, like a different cat (say what is there, not what to do), or something large that paint remove, heal and clone can't take out (no prompt):
+  generate {"op":"fill","bounds":[200,300,700,900],"prompt":"red vintage car","credits_ok":true}
+- Each fill, expand or image has 3 results for the one price. Show them, then choose (free):
+  preview {"variations":15}
+  generate {"op":"variation","layer_id":15,"pick":2}
+- A photo that must fill a wider or taller format and can't be cropped or scaled to it: the new canvas around the old one:
+  generate {"op":"expand","bounds":[0,-420,1080,1500],"credits_ok":true}
+- A picture from text alone, only when the user asks for one and has no photo:
+  generate {"op":"image","prompt":"steaming chai on a wooden table, morning light","credits_ok":true}
+- A photo too small or soft for the design (camera_raw and unsharp_mask first): open_image it and upscale that, not the design (the new document is flattened):
+  generate {"op":"upscale","scale":2,"credits_ok":true}
 - Photo inside a shape or text: place it just above, then clip:
   batch {"steps":[{"tool":"place_image","as":"photo","args":{"path":"/absolute/path/photo.jpg","fit":"cover","above":7}},{"tool":"set_layer","args":{"layer_id":"$photo.id","clip":true}}]}
 - Develop a photo first (smart: true keeps it editable):
@@ -196,7 +211,7 @@ export function signature(name: string, schema: z.ZodObject): string {
 }
 
 const mapText = () =>
-  `Every tool by job. Call this with tools: [names] for exact arguments (then use them in batch), or topics: build (the normal flow, read it first), photo (cut-outs, clips, grading), retouch (remove objects, fades, dodge and burn), layout (cards, buttons, mockups), reference (recreating an image), effects (metal, neon, light, grain), design (rules).\n${TOOL_MAP.map(([area, rows]) => `${area}:\n${rows.map(([t, use]) => `- ${t}: ${use}`).join("\n")}`).join("\n")}`;
+  `Every tool by job. Call this with tools: [names] for exact arguments (then use them in batch), or topics: build (the normal flow, read it first), photo (cut-outs, clips, grading, AI), retouch (remove objects, fades, dodge and burn), layout (cards, buttons, mockups), reference (recreating an image), effects (metal, neon, light, grain), design (rules).\n${TOOL_MAP.map(([area, rows]) => `${area}:\n${rows.map(([t, use]) => `- ${t}: ${use}`).join("\n")}`).join("\n")}`;
 
 export function topicText(t: Topic): string {
   return t === "map" ? mapText() : t === "design" ? DESIGN_RULES : HOWTO[t];

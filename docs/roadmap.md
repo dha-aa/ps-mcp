@@ -38,7 +38,7 @@ moves. It worked, but each descriptor was a guess that could fail. Two things wo
 
 Kept separate, each needing a decision:
 
-- **`generative_upscale`** (27.2): uses Firefly credits and the network. Ask the user before each call;
+- **`generative_upscale`** (27.2; built in 0.12.0 as `generate` upscale): uses Firefly credits and the network. Ask the user before each call;
   `openWorld: true`.
 - **`menu_command`** (`core.performMenuCommand`, 22.5): reaches any menu item, but can open a dialog and leave
   Photoshop modal. Off unless enabled, like `run_jsx`.

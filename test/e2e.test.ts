@@ -10,7 +10,7 @@ import { getDefaultEnvironment, StdioClientTransport } from "@modelcontextprotoc
 import { loadPlugin } from "./plugin-harness.ts";
 import { pngBytes, writePng } from "./png.ts";
 
-const EXPECTED_TOOLS = ["add_adjustment", "add_fill", "add_shape", "align", "apply_filter", "batch", "batch_play", "canvas", "comps", "create_document", "export", "find_fonts", "get_document", "guide", "history", "layer_ops", "mask", "open_image", "paint", "place_image", "preview", "record_actions", "review", "sample_colors", "select", "set_layer", "set_style", "set_text", "uxp_docs"];
+const EXPECTED_TOOLS = ["add_adjustment", "add_fill", "add_shape", "align", "apply_filter", "batch", "batch_play", "canvas", "comps", "create_document", "export", "find_fonts", "generate", "get_document", "guide", "history", "layer_ops", "mask", "open_image", "paint", "place_image", "preview", "record_actions", "review", "sample_colors", "select", "set_layer", "set_style", "set_text", "uxp_docs"];
 
 const root = mkdtempSync(join(tmpdir(), "psmcp-e2e-"));
 const home = join(root, "home");
@@ -297,7 +297,7 @@ test("uxp_docs through the server: arguments checked; no network gives NETWORK w
   const { tools } = await s.client.listTools();
   const t = tools.find((x) => x.name === "uxp_docs")!;
   assert.equal(t.annotations!.openWorldHint, true);
-  assert.equal(tools.filter((x) => x.annotations!.openWorldHint).length, 1, "only uxp_docs reaches the network");
+  assert.deepEqual(tools.filter((x) => x.annotations!.openWorldHint).map((x) => x.name).sort(), ["generate", "uxp_docs"], "what reaches the network");
   assert.equal((await s.call("uxp_docs", {})).json.error.code, "BAD_ARGS");
   const r = await s.call("uxp_docs", { query: "layer" });
   assert.equal(r.json.error.code, "NETWORK");

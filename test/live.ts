@@ -1,7 +1,8 @@
-// Live suite against real Photoshop (not part of npm test): npm run live   (node test/live.ts --yes [--record])
+// Live suite against real Photoshop (not part of npm test): npm run live   (node test/live.ts --yes [--record] [--credits])
 // Needs Photoshop with the plugin loaded and its panel open. Creates documents named "mcp-live*"; closes none.
 // Every tool gets a step that checks what Photoshop really did (read back, not just "no error"). --record also
-// checks record_actions: it asks you to do one thing in Photoshop by hand.
+// checks record_actions: it asks you to do one thing in Photoshop by hand. --credits also runs generate: it spends
+// credits of the Adobe account signed in to Photoshop.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -28,7 +29,7 @@ type Json = any;
 let failed = 0;
 let passed = 0;
 async function call(name: string, args: Record<string, unknown> = {}): Promise<{ json: Json; isError: boolean; content: Json[]; warning?: string }> {
-  const r = (await client.callTool({ name, arguments: args })) as { content: Json[]; isError?: boolean };
+  const r = (await client.callTool({ name, arguments: args }, { timeout: 320_000 })) as { content: Json[]; isError?: boolean };
   const texts = r.content.filter((c) => c.type === "text").map((c) => c.text as string);
   const parse = (t: string) => {
     try {
@@ -529,6 +530,30 @@ await step("batch: the guide's recipes build a poster in one call; a failed step
   ok((await names(stop.json.results[0].document.id)).slice(0, 4).join() === "Grain,Title,Light,BG", "layer order");
   writeFileSync(join(dir, "batch.jpg"), Buffer.from(r.content.find((c) => c.type === "image").data, "base64"));
 });
+
+if (process.argv.includes("--credits")) {
+  // Spends the Adobe account's credits: one small generation of each kind.
+  await step("generate: fill, harmonize and upscale really change the picture (spends credits)", async () => {
+    const d = (await must("create_document", { width: 600, height: 400, name: "mcp-live generate" })).document.id;
+    await must("add_fill", { document_id: d, type: "gradient", colors: [{ color: [0.9, 0.5, 0.2] }, { color: [0.2, 0.3, 0.6] }], name: "Scene" });
+    const at = async (x: number, y: number) => ((await must("sample_colors", { document_id: d, points: [[x, y]] })).points as Json[])[0].rgb as number[];
+    const f = await must("generate", { document_id: d, op: "fill", bounds: [40, 120, 280, 360], prompt: "green apple", credits_ok: true });
+    ok(f.layer.id > 0, JSON.stringify(f));
+    ok(f.credits === "1", "credits " + f.credits);
+    ok((await must("generate", { document_id: d, op: "variation", layer_id: f.layer.id, pick: 3 })).pick === 3, "variation");
+    const x = await must("generate", { document_id: d, op: "expand", bounds: [0, 0, 600, 600], credits_ok: true });
+    ok(x.document.height === 600, JSON.stringify(x));
+    const cut = (await must("add_shape", { document_id: d, type: "ellipse", bounds: [360, 140, 520, 300], color: [0.8, 0.8, 0.8], name: "Ball" })).layer.id;
+    await must("layer_ops", { document_id: d, op: "rasterize", layer_ids: [cut] });
+    const plain = await at(440, 220);
+    const h = await must("generate", { document_id: d, op: "harmonize", layer_id: cut, credits_ok: true });
+    const lit = await at(440, 220);
+    ok(h.layer.id !== cut && h.box[0] === 360 && lit.some((v, i) => Math.abs(v - plain[i]) > 0.01), `harmonize changed nothing: ${plain} -> ${lit}`);
+    const u = await must("generate", { document_id: d, op: "upscale", credits_ok: true });
+    ok(u.document.width === 1200 && u.document.height === 1200, JSON.stringify(u));
+    return JSON.stringify([f, h, u]);
+  });
+}
 
 if (process.argv.includes("--record")) {
   await step("record_actions: a step done by hand comes back as a descriptor", async () => {

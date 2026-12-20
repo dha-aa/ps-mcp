@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.12.0
+
+Photoshop's own AI. The plugin changed: reload it.
+
+- New `generate`, a last resort: the instructions, the guide and the tool itself tell the model to edit with the other
+  tools first and to generate only when they can't do it or the user asks, never for text. No API key: it runs in Photoshop and spends credits of the Adobe account signed in there.
+  - `fill` (1 credit): something new by prompt, or without one what is there is removed, inside `bounds` or the selection.
+  - `expand` (1): more picture around the canvas, e.g. a square photo to a story.
+  - `image` (1): a picture from text.
+  - `harmonize` (5): a cut-out takes on the light, colour and shadow of the layers below.
+  - `upscale` (5-10): the whole picture 2x or 4x, flattened into a new document; Photoshop 27.2+.
+  - `variation` (free): a generation has 3 results; `preview variations` shows them side by side, `pick` chooses one.
+- Every paid call needs `credits_ok: true`, the user's yes; without it nothing runs, a whole batch included. Results give
+  the `credits` used and the session's total (from Adobe's rates: Photoshop gives plugins no balance).
+- Only `upscale` is in Adobe's UXP docs. The others use the descriptors of the actions Adobe ships with Photoshop 28.1,
+  so a Photoshop update can change them.
+- Errors Photoshop gives without a message show what they hold instead of "[object Object]".
+
 ## 0.11.0
 
 The plugin changed: reload it.

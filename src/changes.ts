@@ -21,7 +21,7 @@ export class Changes {
   private list: Array<{ doc?: number; box: number[] }> = [];
 
   record(tool: string, args: Obj, result: unknown): void {
-    if (tool === "create_document" || tool === "open_image" || tool === "canvas" || tool === "history" || tool === "comps") this.list = [];
+    if (tool === "create_document" || tool === "open_image" || tool === "canvas" || tool === "history" || tool === "comps" || (tool === "generate" && (args.op === "upscale" || args.op === "expand"))) this.list = [];
     else for (const box of boxesIn(result, tool === "paint" ? (args.op as string) : undefined)) this.list.push({ doc: args.document_id as number | undefined, box });
     if (this.list.length > MAX) this.list = this.list.slice(-MAX);
   }

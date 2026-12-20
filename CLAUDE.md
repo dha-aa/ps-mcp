@@ -21,7 +21,7 @@ npm run typecheck
   `src/changes.ts` (boxes changed since the last preview).
 - `src/tools/registry.ts` `ToolRegistry.bridged` / `.tool` (annotations, compact JSON, 25k cap, error format,
   `WithImages`). Tools by group in `src/tools/`: `document`, `actions`, `edit` (text, select, colours, export, record),
-  `layers` (set_layer, layer_ops, canvas, comps, history), `looks` (filters, fills, adjustments, styles), `retouch` (mask, paint, add_shape), `docs`; shared
+  `layers` (set_layer, layer_ops, canvas, comps, history), `looks` (filters, fills, adjustments, styles), `retouch` (mask, paint, add_shape), `generate` (Adobe's AI: spends the user's credits, so `credits_ok` is required), `docs`; shared
   schemas in `schemas.ts`. `batch` runs any tool through `ToolRegistry.specs` (schema + handler), so new tools work in it
   without extra code; stopped batches are kept in memory for `resume`. MCP SDK **v2** (`@modelcontextprotocol/server`, `zod/v4`); every schema is a
   `z.strictObject` (a static test checks).
@@ -34,13 +34,15 @@ npm run typecheck
   BAD_ARGS; it wraps the SDK's tools/list and tools/call handlers (`adaptToolHandlers`).
 - Tests: `test/tools-document.test.ts`, `tools-edit.test.ts`, `tools-layers-looks.test.ts`, `tools-retouch.test.ts`, `full.test.ts`, `review.test.ts` (commands in a vm via
   `test/plugin-harness.ts`), `e2e.test.ts` (built server over stdio + real plugin over WebSocket), `docs.test.ts`,
-  `batch.test.ts`, `guide.test.ts`, `slim.test.ts`, `registry.test.ts`, `static.test.ts`. Real Photoshop: `npm run live` (`test/live.ts`, every tool,
-  with read-backs) and `scripts/call.ts` (ad-hoc steps). `npm run check-api` checks `env.d.ts` against the docs.
+  `batch.test.ts`, `generate.test.ts`, `guide.test.ts`, `slim.test.ts`, `registry.test.ts`, `static.test.ts`. Real Photoshop: `npm run live` (`test/live.ts`, every tool,
+  with read-backs; `--credits` adds `generate`, which costs the user: ask first) and `scripts/call.ts` (ad-hoc steps). `npm run check-api` checks `env.d.ts` against the docs.
 
 ## Rules
 
 - Adding a tool: a schema in `src/tools/`, a command of the same name in `plugin-src/`, tests, `EXPECTED_TOOLS` in
   `test/e2e.test.ts`, a step in `test/live.ts`, `TOOL_MAP` in `src/guide.ts`, the README table and a CHANGELOG line.
+- Generative AI is not encouraged: editing tools come first, `generate` only when really needed (another animal, more
+  picture, a poor photo) or asked for, never for text. Keep that in its description, the instructions and the guide.
 - Watch the token cost: `npm test` prints the size of tools/list. Share schemas (`src/tools/schemas.ts`), keep
   descriptions short, never repeat in a description what the schema says.
 - Every batchPlay goes through `play(descriptors, what)`; every Photoshop change goes through `modal(name, doc, fn)` (executeAsModal + one history step, rolled back on
@@ -119,3 +121,10 @@ npm run typecheck
   above it. Tools that make layers take `above`; the server instructions tell the model.
 - Adjustment descriptors (levels, curves, hue/sat, brightness/contrast, black & white) store exactly what
   `add_adjustment` sends (read back live with batch_play `get`).
+- Generative AI (28.1, seen live 2026-12-20): `syntheticFill` and `syntheticGenHarmonize` run from batchPlay without a dialog,
+  the descriptors being those in Adobe's `Required/Essentials.atn`; they wait for Adobe's server (5-60 s: `GENERATE_TIMEOUT_MS`).
+  Both make a smart object above the layer; Harmonize's `bounds` are the whole canvas and the cut-out stays visible under it.
+  `Document.generativeUpscale` takes the whole composite, not "the selected layers" as the docs say. The AI sees only the
+  target layer and those below it (`pictureAt` finds the photo). A generation has 3 results: `selectGeneratedVariation`
+  `index` 0-2, on the selected layer, free. Parameters of every command, undocumented ones included, are in the dictionary
+  inside the Photoshop binary (`strings`, search `/syntheticFill [(`).

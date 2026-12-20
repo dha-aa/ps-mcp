@@ -38,7 +38,7 @@ function resolveRefs(v: unknown): unknown {
 
 let code = 0;
 for (const [i, s] of steps.entries()) {
-  const r = (await client.callTool({ name: s.tool, arguments: resolveRefs(s.args ?? {}) as Record<string, unknown> })) as {
+  const r = (await client.callTool({ name: s.tool, arguments: resolveRefs(s.args ?? {}) as Record<string, unknown> }, { timeout: 320_000 })) as {
     content: Array<{ type: string; text?: string; data?: string }>;
     isError?: boolean;
   };

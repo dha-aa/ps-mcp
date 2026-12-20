@@ -71,9 +71,10 @@ After changing `plugin-src/`, run `npm run build` and press **Reload** in UXP De
 | | `add_fill` | Solid or gradient fill layer, full canvas or shaped (rect / ellipse / polygon becomes its mask). |
 | | `add_adjustment` | Brightness / contrast, hue / saturation, vibrance, black & white, levels, curves, photo filter, gradient map, invert, posterize, threshold, colour balance, exposure, channel mixer, selective colour. |
 | | `set_style` | Stroke, drop shadow, outer / inner glow, colour overlay; keeps the other effects. |
+| Adobe AI | `generate` | Photoshop's own generative AI, for what the other tools can't do (editing comes first; not for text or layout): `fill` (add by prompt, or remove), `expand` (a photo past its edges), `image` (from text), `harmonize` (a cut-out takes on the light of its scene), `upscale` (2x / 4x), `variation` (choose among a generation's 3 results, free). Spends credits of the Adobe account signed in to Photoshop: a call needs `credits_ok`, the user's yes, and says what it cost. |
 | Anything else | `batch_play` | Photoshop action descriptors, as one undo step. |
 | | `record_actions` | Record what the user does by hand, as descriptors to replay with `batch_play`. |
-| | `uxp_docs` | Search and read Adobe's Photoshop UXP reference (cached on disk; the only tool that uses the network). |
+| | `uxp_docs` | Search and read Adobe's Photoshop UXP reference (cached on disk; uses the network). |
 
 Errors are `{error:{code,message,hint}}` (arguments that fail the schema come back as the MCP SDK's own
 validation text). `code` is one of `NOT_FOUND`, `BAD_ARGS`, `PS_ERROR`, `BUSY`

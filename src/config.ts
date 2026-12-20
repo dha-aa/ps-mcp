@@ -19,6 +19,9 @@ export const ALLOWED_DIRS = (process.env.PS_MCP_ALLOWED_DIRS || [homedir(), tmpd
 /** How long one command may run in Photoshop before the server gives up on it. */
 export const TIMEOUT_MS = Number(process.env.PS_MCP_TIMEOUT_MS) || 60_000;
 
+/** Generative AI runs on Adobe's servers: giving up early would lose a result that was paid for. */
+export const GENERATE_TIMEOUT_MS = Math.max(TIMEOUT_MS, 300_000);
+
 /** How long a call waits for the plugin to (re)connect before failing with BRIDGE_DOWN. */
 export const CONNECT_WAIT_MS = Number(process.env.PS_MCP_CONNECT_WAIT_MS) || 4_000;
 

@@ -81,6 +81,8 @@ interface PsDocument {
   trim(type: unknown, top?: boolean, left?: boolean, bottom?: boolean, right?: boolean): Promise<void>;
   rotate(angle: number): Promise<void>;
   flatten(): Promise<void>;
+  /** Photoshop 27.2+. */
+  generativeUpscale?(model: unknown, options?: { scale: number }): Promise<PsDocument | null>;
   convertProfile(profile: string, intent: unknown, blackPointCompensation?: boolean, dither?: boolean): Promise<void>;
   groupLayers(layers: PsLayer[]): Promise<PsLayer>;
   createPixelLayer(o: { name?: string }): Promise<PsLayer>;
@@ -155,6 +157,7 @@ interface PsConstants {
   SaveOptions: Record<"DONOTSAVECHANGES", unknown>;
   Intent: Record<"RELATIVECOLORIMETRIC", unknown>;
   NoiseDistribution: Record<"GAUSSIAN" | "UNIFORM", unknown>;
+  GenerativeUpscaleModel?: Record<"FIREFLY", unknown>;
 }
 
 interface PsModule {

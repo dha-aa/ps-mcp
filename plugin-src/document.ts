@@ -215,7 +215,13 @@ commands.preview_tiles = async (a) => {
   const doc = findDoc(a.document_id);
   const comps = Array.from(doc.layerComps);
   let views: Array<{ label: string; region: number[] | null; comp: PsLayerComp | null }>;
-  if (a.comps) {
+  const made = a.variations !== undefined ? findLayer(doc, a.variations) : null;
+  if (made) {
+    const b = made.bounds;
+    const pad = Math.round(Math.max(b.right - b.left, b.bottom - b.top) * 0.2);
+    const region = [Math.max(0, b.left - pad), Math.max(0, b.top - pad), Math.min(doc.width, b.right + pad), Math.min(doc.height, b.bottom + pad)].map(Math.round);
+    views = [1, 2, 3].map((n) => ({ label: String(n), region, comp: null }));
+  } else if (a.comps) {
     if (!comps.length) fail("NOT_FOUND", "The document has no layer comps.", "comps save makes one.");
     views = comps.slice(0, 9).map((comp) => ({ label: comp.name, region: null, comp }));
   } else {
@@ -243,11 +249,12 @@ commands.preview_tiles = async (a) => {
   const read = async () => {
     for (const v of views) {
       if (v.comp) await v.comp.apply();
+      if (made) await pickVariation(doc, made, Number(v.label));
       tiles.push(await readPixels(doc, v.region, cw, ch));
     }
   };
-  // Comps are applied one after another, then everything is put back.
-  if (a.comps) await dryRun("preview", doc, read);
+  // Comps and variations are shown one after another, then everything is put back.
+  if (a.comps || made) await dryRun("preview", doc, read);
   else await modal("preview", null, read);
 
   const width = cols * cw + TILE_GAP * (cols - 1);

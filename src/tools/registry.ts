@@ -76,7 +76,7 @@ export interface ToolMeta {
   /** Defaults to true for tools that aren't read-only. */
   destructive?: boolean;
   idempotent?: boolean;
-  /** Reaches the network (only uxp_docs). */
+  /** Reaches the network (uxp_docs, generate). */
   openWorld?: boolean;
   /** What to do when the result is too large. */
   tooLargeHint?: string;
@@ -176,7 +176,7 @@ export class ToolRegistry {
     this.tool(name, meta, schema, async (args, signal) => this.bridge.call(name, await prepare(args), { signal }));
   }
 
-  call(cmd: string, args: unknown, signal?: AbortSignal): Promise<unknown> {
-    return this.bridge.call(cmd, args, { signal });
+  call(cmd: string, args: unknown, signal?: AbortSignal, timeoutMs?: number): Promise<unknown> {
+    return this.bridge.call(cmd, args, { signal, timeoutMs });
   }
 }

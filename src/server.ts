@@ -9,6 +9,7 @@ import { registerBatchTool } from "./tools/batch.ts";
 import { registerDocsTools } from "./tools/docs.ts";
 import { registerDocumentTools } from "./tools/document.ts";
 import { registerEditTools } from "./tools/edit.ts";
+import { registerGenerateTool } from "./tools/generate.ts";
 import { registerGuideTool } from "./tools/guide.ts";
 import { registerLayerTools } from "./tools/layers.ts";
 import { registerLookTools } from "./tools/looks.ts";
@@ -23,6 +24,7 @@ Units: pixels, x right and y down from the canvas's top-left; opacity 0-100; col
 Stacking: a new layer goes above the selected layer, which is the last one made or changed (moving a layer down keeps it selected); pass above: <layer id> to place it.
 An image shown in the chat does not reach this server: use its file path (or base64 data). To recreate one, read guide topic reference.
 ${DESIGN_RULES}
+Edit, don't generate: generate (AI, spends the user's credits) is only for what the other tools can't do, or when the user asks; never for text.
 Errors are {error:{code,message,hint}}: follow the hint. batch_play is a last resort, only for what no tool covers.`;
 
 export function createServer(bridge: Bridge): { server: McpServer; tools: string[] } {
@@ -37,6 +39,7 @@ export function createServer(bridge: Bridge): { server: McpServer; tools: string
   registerLayerTools(r);
   registerLookTools(r);
   registerRetouchTools(r);
+  registerGenerateTool(r);
   registerDocsTools(r);
   return { server, tools: r.names };
 }

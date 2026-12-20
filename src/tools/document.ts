@@ -119,27 +119,28 @@ export function registerDocumentTools(r: ToolRegistry): void {
       bounds: z.union([region, z.array(region).min(1).max(9)]).optional().describe("[left, top, right, bottom] px, or up to 9 of them"),
       changed: z.boolean().optional(),
       comps: z.boolean().optional(),
+      variations: z.number().int().optional().describe("A layer generate made: its 3 results side by side, to choose from"),
       final: z.boolean().optional(),
       max_edge: z.number().int().min(64).max(2048).optional().describe("Longest side px, to go smaller (at most 384; zooms 640, tiled 768, final 1024)"),
     }),
     async (a, signal) => {
-      const { document_id, layer_id, changed, comps, max_edge } = a;
-      if ([a.bounds, changed, comps].filter(Boolean).length > 1) throw new PsToolError("BAD_ARGS", "Pass only one of bounds, changed and comps.");
+      const { document_id, layer_id, changed, comps, variations, max_edge } = a;
+      if ([a.bounds, changed, comps, variations].filter(Boolean).length > 1) throw new PsToolError("BAD_ARGS", "Pass only one of bounds, changed, comps and variations.");
       const tiles = Array.isArray(a.bounds?.[0]) ? (a.bounds as number[][]) : undefined;
       let bounds = tiles?.length === 1 ? tiles[0] : (a.bounds as number[] | undefined);
-      if (layer_id !== undefined && (comps || (tiles && tiles.length > 1))) throw new PsToolError("BAD_ARGS", "layer_id shows one layer: it can't be combined with comps or several bounds.");
+      if (layer_id !== undefined && (comps || variations || (tiles && tiles.length > 1))) throw new PsToolError("BAD_ARGS", "layer_id shows one layer: it can't be combined with comps, variations or several bounds.");
       let note: string | undefined;
       if (changed) {
         bounds = r.changes.area(document_id) ?? undefined;
         if (!bounds) note = "No recorded change since the last preview: this is the whole document.";
       }
-      const tiled = comps || (tiles && tiles.length > 1);
+      const tiled = comps || variations !== undefined || (tiles && tiles.length > 1);
       const whole = !bounds && !tiled && layer_id === undefined;
       const most = a.final ? EDGE.final : tiled ? EDGE.tiled : whole ? EDGE.whole : EDGE.zoom;
       const edge = Math.min(max_edge ?? (a.final || tiled || whole ? most : 512), most);
       if ((max_edge ?? 0) > most && !a.final) note = [note, `Shown at ${most} px, the most while working: bounds zooms in on detail, final: true is the large one for the end.`].filter(Boolean).join(" ");
       const { data, ...info } = (await (tiled
-        ? r.call("preview_tiles", { document_id, regions: tiles, comps, max_edge: edge }, signal)
+        ? r.call("preview_tiles", { document_id, regions: tiles, comps, variations, max_edge: edge }, signal)
         : r.call("preview", { document_id, layer_id, bounds, max_edge: edge }, signal))) as { data: string; [k: string]: unknown };
       if (!layer_id && (changed || !a.bounds)) r.changes.clear(); // a zoom elsewhere doesn't show what changed
       return new WithImages(note ? { ...info, note } : info, [{ data, mimeType: "image/jpeg" }]);

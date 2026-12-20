@@ -81,6 +81,10 @@ export interface FakeState {
   encoded: Uint8Array | null;
   /** What Photoshop finds: "some" (an object), "all" (takes the whole picture), "none" (an empty box), "" (n/a). */
   subject: string;
+  /** Adobe's generative AI: "ok", "quota" (refused with an error) or "silent" (a message in Photoshop, no layer). */
+  ai: "ok" | "quota" | "silent";
+  /** Generations asked of Adobe: each one costs the user credits. */
+  generated: any[];
   /** The channel painting acts on: "RGB" (the layer) or "mask". */
   channel: string;
   saved: Array<{ path: string; format: string; asCopy: boolean; options: unknown }>;
@@ -105,6 +109,8 @@ export function fakePhotoshop() {
     encoded: null,
     channel: "RGB",
     subject: "some",
+    ai: "ok",
+    generated: [],
     saved: [],
   };
   const needModal = (what: string) => {
@@ -496,6 +502,8 @@ export function fakePhotoshop() {
       fn(...a);
     };
     d.crop = docOp("crop", (b: { left: number; top: number; right: number; bottom: number }) => {
+      // Live (PS 28.1): past the canvas it grows; the layers keep their place in the picture.
+      for (const L of d.layers) L.box = { ...L.box, l: L.box.l - b.left, t: L.box.t - b.top };
       d.width = b.right - b.left;
       d.height = b.bottom - b.top;
     });
@@ -514,6 +522,16 @@ export function fakePhotoshop() {
     d.flatten = docOp("flatten", () => {
       d.layers = [layer({ name: "Background", isBackgroundLayer: true, box: { l: 0, t: 0, w: d.width, h: d.height } })];
     });
+    // Live (PS 28.1): always the whole picture, whatever is selected; a new document with the result over a plain enlargement.
+    d.generativeUpscale = async (model: unknown, o: { scale?: number } = {}) => {
+      needModal("generativeUpscale");
+      isConst(CONSTANTS.GenerativeUpscaleModel, model, "Constants.GenerativeUpscaleModel");
+      state.generated.push({ upscale: d.id, scale: o.scale });
+      if (state.ai === "silent") return null;
+      const k = o.scale ?? 2;
+      const box = { l: 0, t: 0, w: d.width * k, h: d.height * k };
+      return addDoc({ title: `${d.title} Firefly Upscaler 2 ${k}x scale`, width: box.w, height: box.h, layers: [layer({ name: `Firefly Upscaler 2, ${k}x scale`, box }), layer({ name: "Original", box: { ...box } })] });
+    };
     d.groupLayers = async (ls: FakeLayer[]) => {
       needModal("groupLayers");
       const g = layer({ name: "Group 1", kind: "group", box: { l: 0, t: 0, w: d.width, h: d.height } });
@@ -877,6 +895,41 @@ export function fakePhotoshop() {
             if (L.kind !== "text") throw new Error("the selected layer is not text");
             L.setTextKey(JSON.parse(JSON.stringify(d.to)));
             out.push({});
+          } else if (d._obj === "selectGeneratedVariation") {
+            needModal(d._obj);
+            const L = state.active!.activeLayers[0];
+            // Live (PS 28.1): 3 results, counted from 0; anything else is an error without a message.
+            if (!L.variations || d.index >= L.variations) out.push({ _obj: "error", message: "", result: -128 });
+            else {
+              L.variation = d.index;
+              state.calls.push("variation " + d.index);
+              out.push({});
+            }
+          } else if (["syntheticFill", "syntheticGenHarmonize", "syntheticTextToImage"].includes(d._obj)) {
+            needModal(d._obj);
+            const doc = state.active!;
+            const at = doc.layers.findIndex((x) => x.id === d.layerID);
+            if (d.documentID !== doc.id || at < 0) throw new Error("no such layer");
+            const area = doc.selection.bounds;
+            if (d._obj === "syntheticFill" && !area) {
+              out.push({ _obj: "error", message: "The command “Generative Fill” is not currently available.", result: -25920 });
+              continue;
+            }
+            // Live (PS 28.1): it sees the target layer and what is below it, nothing above.
+            state.generated.push({ ...d, sees: doc.layers.slice(at).map((x) => x.name) });
+            if (state.ai === "quota") {
+              out.push({ _obj: "error", message: "You don't have enough credits for this generative action.", result: -128 });
+              continue;
+            }
+            if (state.ai === "ok") {
+              // Live (PS 28.1): a smart object just above, named after the prompt, a little larger than the selection, which
+              // is gone afterwards. Harmonize's is as large as the canvas, and the cut-out stays visible under it.
+              const box = area ? { l: area.left - 11, t: area.top - 11, w: area.right - area.left + 22, h: area.bottom - area.top + 22 } : { l: 0, t: 0, w: doc.width, h: doc.height };
+              doc.layers.splice(at, 0, layer({ name: d.prompt || (area ? "Generative Fill" : "Harmonized layer"), kind: "smartObject", box, variations: 3, variation: 0 } as never));
+              doc.selection._box = null;
+              doc.activeLayers = [doc.layers[at]];
+            }
+            out.push({});
           } else if (d._obj === "get" && d._target[0]._property === "textKey") {
             out.push({ textKey: state.docs.flatMap((x) => x.layers).find((x) => x.id === d._target[1]._id)!.textKey() });
           } else if (d._obj === "get") {
@@ -1023,6 +1076,7 @@ const CONSTANTS = {
   SaveOptions: enumOf("SaveOptions", ["DONOTSAVECHANGES", "PROMPTTOSAVECHANGES", "SAVECHANGES"]),
   Intent: enumOf("Intent", ["RELATIVECOLORIMETRIC"]),
   NoiseDistribution: enumOf("NoiseDistribution", ["GAUSSIAN", "UNIFORM"]),
+  GenerativeUpscaleModel: enumOf("GenerativeUpscaleModel", ["FIREFLY"]),
 };
 
 class SolidColor {

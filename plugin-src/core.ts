@@ -2,7 +2,7 @@
 // The plugin is several script files (no imports) joined in order by scripts/build-plugin.ts into
 // plugin/js/main.js; test/plugin-harness.ts runs that same file in a vm with fake Photoshop modules.
 
-const PLUGIN_VERSION = "0.11.0";
+const PLUGIN_VERSION = "0.12.0";
 const SCAN_MS = 2000;
 const RETRY_MS = 10000;
 
@@ -32,7 +32,8 @@ function toErr(e: unknown): ToolErr {
   if ((o && o.number === 9) || /host is in a modal state|is running a modal command/i.test(message)) {
     return { code: "BUSY", message, hint: "Photoshop is in a modal state (a dialog, a text edit or a transform). Finish or cancel it, then retry." };
   }
-  return { code: "PS_ERROR", message };
+  // Photoshop also rejects with plain objects that have no message (seen live, 28.1): show what they hold.
+  return { code: "PS_ERROR", message: message === "[object Object]" ? JSON.stringify(e) : message };
 }
 
 // ---------------------------------------------------------------- helpers
@@ -217,7 +218,7 @@ async function play(descriptors: object[], what: string): Promise<Array<Record<s
   const i = r.findIndex((x) => x && x._obj === "error");
   if (i >= 0) {
     const d = descriptors[i] as { _obj?: string };
-    fail("PS_ERROR", `${what}: step ${i + 1}${d._obj ? ` (${d._obj})` : ""} failed: ${String(r[i].message ?? "unknown error").replace(/^Photoshop MCP: /, "")}`, "Nothing was kept. uxp_docs and record_actions show working descriptors.");
+    fail("PS_ERROR", `${what}: step ${i + 1}${d._obj ? ` (${d._obj})` : ""} failed: ${String(r[i].message || "Photoshop gave no reason").replace(/^Photoshop MCP: /, "")}`, "Nothing was kept. uxp_docs and record_actions show working descriptors.");
   }
   return r;
 }
