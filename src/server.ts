@@ -24,7 +24,7 @@ Units: pixels, x right and y down from the canvas's top-left; opacity 0-100; col
 Stacking: a new layer goes above the selected layer, which is the last one made or changed (moving a layer down keeps it selected); pass above: <layer id> to place it.
 An image shown in the chat does not reach this server: use its file path (or base64 data). To recreate one, read guide topic reference.
 ${DESIGN_RULES}
-Edit, don't generate: generate (AI, spends the user's credits) is only for what the other tools can't do, or when the user asks; never for text.
+Edit, don't generate: do the work with the editing tools, on a real photo (the user's, or one you find or ask them for) and a reference. generate (AI, spends the user's credits) is only for when the user says to generate; if nothing else can do the job, tell them and let them decide. Never for text.
 Errors are {error:{code,message,hint}}: follow the hint. batch_play is a last resort, only for what no tool covers.`;
 
 export function createServer(bridge: Bridge): { server: McpServer; tools: string[] } {

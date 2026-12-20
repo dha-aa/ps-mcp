@@ -52,11 +52,11 @@ test("signatures come from the schemas", () => {
 
 test("the instructions fit what Claude Code shows", () => assert.ok(SERVER_INSTRUCTIONS.length < 4096));
 
-test("generative AI is a last resort wherever a model reads about it", () => {
-  assert.match(SERVER_INSTRUCTIONS, /Edit, don't generate: .*only for what the other tools can't do, or when the user asks; never for text/);
-  assert.match(seen.get("generate").description, /last resort.*Edit with the other tools first.*Not for text/s);
-  assert.match(topicText("map"), /- generate: last resort/);
-  assert.match(topicText("photo"), /generate \(Photoshop's AI\) comes last/);
+test("generate only when the user says so, wherever a model reads about it", () => {
+  assert.match(SERVER_INSTRUCTIONS, /Edit, don't generate: .*real photo.*only for when the user says to generate.*Never for text/);
+  assert.match(seen.get("generate").description, /only when the user says to generate.*Otherwise edit: a real photo.*let the user decide.*Never for text/s);
+  assert.match(topicText("map"), /- generate: only when the user says to generate/);
+  assert.match(topicText("photo"), /generate \(Photoshop's AI\) is only for when the user says to generate/);
 });
 
 test("suggest: synonyms and near spellings, nothing far-fetched", () => {

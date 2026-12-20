@@ -4,8 +4,8 @@
 
 Photoshop's own AI. The plugin changed: reload it.
 
-- New `generate`, a last resort: the instructions, the guide and the tool itself tell the model to edit with the other
-  tools first and to generate only when they can't do it or the user asks, never for text. No API key: it runs in Photoshop and spends credits of the Adobe account signed in there.
+- New `generate`, only for when the user says to generate: the instructions, the guide and the tool itself tell the model to
+  work on a real photo with the other tools, to ask when those can't do it, and never to generate text. No API key: it runs in Photoshop and spends credits of the Adobe account signed in there.
   - `fill` (1 credit): something new by prompt, or without one what is there is removed, inside `bounds` or the selection.
   - `expand` (1): more picture around the canvas, e.g. a square photo to a story.
   - `image` (1): a picture from text.

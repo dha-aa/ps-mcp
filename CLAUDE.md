@@ -41,8 +41,8 @@ npm run typecheck
 
 - Adding a tool: a schema in `src/tools/`, a command of the same name in `plugin-src/`, tests, `EXPECTED_TOOLS` in
   `test/e2e.test.ts`, a step in `test/live.ts`, `TOOL_MAP` in `src/guide.ts`, the README table and a CHANGELOG line.
-- Generative AI is not encouraged: editing tools come first, `generate` only when really needed (another animal, more
-  picture, a poor photo) or asked for, never for text. Keep that in its description, the instructions and the guide.
+- Generative AI is not encouraged: the model works on real photos with the editing tools, and uses `generate` only when the user
+  says to; if nothing else can do the job it tells the user and lets them decide. Never for text. Keep that in its description, the instructions and the guide.
 - Watch the token cost: `npm test` prints the size of tools/list. Share schemas (`src/tools/schemas.ts`), keep
   descriptions short, never repeat in a description what the schema says.
 - Every batchPlay goes through `play(descriptors, what)`; every Photoshop change goes through `modal(name, doc, fn)` (executeAsModal + one history step, rolled back on

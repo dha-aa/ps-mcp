@@ -41,7 +41,7 @@ export const TOOL_MAP: Array<[area: string, rows: Array<[tool: string, use: stri
     ["select", "selection by shape, subject, sky, colour or layer; turn it into a layer mask (remove a background)"],
     ["mask", "fade, invert, soften, switch, apply or delete a layer's mask"],
     ["paint", "brush or fill an area: colour, erase, hide / reveal, remove an object, clone, heal"],
-    ["generate", "last resort, when no other tool can do it or the user asks: Photoshop's AI, spends their Adobe credits (ask first): add or remove by prompt, extend a photo, image from text, match a cut-out to its scene, upscale"],
+    ["generate", "only when the user says to generate; edit with the other tools otherwise. Photoshop's AI, spends their Adobe credits: add or remove by prompt, extend a photo, image from text, match a cut-out to its scene, upscale"],
     ["sample_colors", "exact colours at points, or a palette (cheaper than a preview to match colours)"],
   ]],
   ["Anything else", [
@@ -94,7 +94,7 @@ const HOWTO = {
   select {"shape":"object","layer_id":12,"bounds":[200,900,700,1400],"contract":1,"feather":1,"mask_layer_id":12}
 - Text behind something in the photo itself: a copy of the photo above the text, masked to its subject:
   batch {"steps":[{"tool":"set_text","as":"t","args":{"text":"time","size":900,"color":[1,1,1]}},{"tool":"layer_ops","as":"c","args":{"op":"duplicate","layer_ids":[12],"name":"In front"}},{"tool":"set_layer","args":{"layer_id":"$c.layers.0.id","above":"$t.id"}},{"tool":"select","args":{"shape":"subject","layer_id":"$c.layers.0.id","contract":1,"feather":1,"mask_layer_id":"$c.layers.0.id"}}]}
-- generate (Photoshop's AI) comes last: only when the tools above can't do it or the user asks, and never for text, lettering or layout. It spends the user's Adobe credits: say the cost and ask before every call, tell them the credits after it.
+- generate (Photoshop's AI) is only for when the user says to generate, never for text, lettering or layout. First a real photo (theirs, or one you find or ask for), a reference and the tools above; if those can't do it, tell the user and let them decide. It spends the user's Adobe credits: say the cost and ask before every call, tell them the credits after it.
 - A cut-out still looks pasted on after clipped curves, hue_saturation and a shadow: the AI gives it the scene's light:
   generate {"op":"harmonize","layer_id":12,"credits_ok":true}
 - Something the photo doesn't have, like a different cat (say what is there, not what to do), or something large that paint remove, heal and clone can't take out (no prompt):
